@@ -1,0 +1,9 @@
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; }
+export function button(label: string, cls: string, on: () => void): HTMLButtonElement { const b = el('button', cls, label); b.type = 'button'; b.onclick = on; return b; }
+export function seg<T extends string | number>(label: string, opts: [T, string][], value: T, on: (v: T) => void): HTMLElement {
+  const g = el('div', 'seg'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', label);
+  for (const [v, t] of opts) { const b = button(t, '', () => { g.querySelectorAll('button').forEach((q) => q.setAttribute('aria-checked', String(q === b))); on(v); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(v === value)); g.append(b); }
+  return el('div', 'row', el('span', 'lab', label), g);
+}
+export function toggle(label: string, hint: string, value: boolean, on: (v: boolean) => void): HTMLElement { const i = el('input'); i.type = 'checkbox'; i.checked = value; i.onchange = () => on(i.checked); const t = el('span', 'txt', el('b', '', label)); if (hint) t.append(el('small', '', hint)); return el('label', 'tog', t, i, el('i', 'sw')); }
+export function slider(label: string, min: number, max: number, step: number, value: number, fmt: (v: number) => string, on: (v: number) => void): HTMLElement { const i = el('input'); i.type = 'range'; i.min = String(min); i.max = String(max); i.step = String(step); i.value = String(value); i.setAttribute('aria-label', label); const o = el('output', '', fmt(value)); const fill = () => i.style.setProperty('--p', `${((+i.value - min) / (max - min)) * 100}%`); fill(); i.oninput = () => { o.textContent = fmt(+i.value); fill(); on(+i.value); }; return el('div', 'row sl', el('span', 'lab', label), i, o); }

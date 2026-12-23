@@ -1,0 +1,5 @@
+*.hdr binary
+*.glb binary
+*.npz binary
+*.png binary
+*.command text eol=lf
