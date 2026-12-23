@@ -6,4 +6,11 @@ export function seg<T extends string | number>(label: string, opts: [T, string][
   return el('div', 'row', el('span', 'lab', label), g);
 }
 export function toggle(label: string, hint: string, value: boolean, on: (v: boolean) => void): HTMLElement { const i = el('input'); i.type = 'checkbox'; i.checked = value; i.onchange = () => on(i.checked); const t = el('span', 'txt', el('b', '', label)); if (hint) t.append(el('small', '', hint)); return el('label', 'tog', t, i, el('i', 'sw')); }
+/** 滑块加数字框：滑块管常用范围，数字框可以输入更精确或更大的值 */
+export function fineSlider(label: string, min: number, max: number, step: number, value: number, hard: [number, number], on: (v: number) => void): HTMLElement {
+  const i = el('input'), n = el('input', 'text num'); i.type = 'range'; i.min = String(min); i.max = String(max); i.step = String(step); i.setAttribute('aria-label', label); n.type = 'number'; n.min = String(hard[0]); n.max = String(hard[1]); n.step = String(step); n.setAttribute('aria-label', `${label}数值`);
+  const fill = (v: number) => { i.value = String(v); i.style.setProperty('--p', `${Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100))}%`); }; fill(value); n.value = String(value);
+  i.oninput = () => { const v = +i.value; n.value = String(v); fill(v); on(v); }; n.oninput = () => { const v = +n.value; if (v >= hard[0] && v <= hard[1]) { fill(v); on(v); } }; n.onchange = () => { const v = Math.min(hard[1], Math.max(hard[0], +n.value || value)); n.value = String(v); fill(v); on(v); };
+  return el('div', 'row sl', el('span', 'lab', label), i, n);
+}
 export function slider(label: string, min: number, max: number, step: number, value: number, fmt: (v: number) => string, on: (v: number) => void): HTMLElement { const i = el('input'); i.type = 'range'; i.min = String(min); i.max = String(max); i.step = String(step); i.value = String(value); i.setAttribute('aria-label', label); const o = el('output', '', fmt(value)); const fill = () => i.style.setProperty('--p', `${((+i.value - min) / (max - min)) * 100}%`); fill(); i.oninput = () => { o.textContent = fmt(+i.value); fill(); on(+i.value); }; return el('div', 'row sl', el('span', 'lab', label), i, o); }

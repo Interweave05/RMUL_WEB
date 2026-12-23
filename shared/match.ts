@@ -128,6 +128,8 @@ export class Match {
     this.meta.round++; for (const s of this.slots) { s.info.ready = !!s.bot; if (s.bot) s.bot = new Bot(s.bot.team, s.bot.level, this.roundSeed); }
     this.world = this.makeWorld(); this.setPhase('prep');
   }
+  /** 座位空出来给新的人 */
+  vacate(team: Team): void { const s = this.slots[team]; s.info.name = ''; s.info.ready = false; s.info.connected = false; s.queue = []; s.last = { ...NO_INPUT }; this.metaDirty = true; }
   /** 同一房间再来一场 */
   rematch(): void {
     this.seedBase = (this.seedBase * 1103515245 + 12345) >>> 0; const M = this.meta; M.round = 0; M.score = [0, 0]; M.results = []; M.final = null; this.nextRound();

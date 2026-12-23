@@ -63,7 +63,7 @@ describe('联机', { concurrency: true }, () => {
   });
   test('打完一场，双方同意才再来', async () => {
     const [a, b] = await duel('champion', 'rookie'); await until('打完', () => a.ph === 'over', 150_000); assert.ok(a.meta!.final);
-    a.send({ k: 'rematch' }); await wait(200); assert.equal(a.ph, 'over', '要双方同意'); b.send({ k: 'rematch' }); await until('再来一场', () => a.ph === 'prep', 3000); assert.equal(a.meta!.final, null); a.ws.close(); b.ws.close();
+    a.send({ k: 'rematch' }); await wait(200); assert.equal(a.ph, 'over', '要双方同意'); b.send({ k: 'rematch' }); await until('双方同意后直接开打，不用再点准备', () => a.ph === 'check' && b.ph === 'check', 3000); assert.equal(a.meta!.final, null); assert.deepEqual(a.meta!.score, [0, 0]); await until('第二场开赛', () => a.ph === 'fight', 14_000); assert.equal(a.robots[1].hp, 200); a.ws.close(); b.ws.close();
   });
   test('异常输入不影响服务器', async () => {
     const x = join('ZZZZ'); await until('提示房间不存在', () => x.err); assert.match(x.err, /没有找到/);
