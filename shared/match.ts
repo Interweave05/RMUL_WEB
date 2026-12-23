@@ -2,12 +2,13 @@
 import { World, type GameEvent, type Team } from './world.ts';
 import { RULESETS, SERIES_ROUNDS, type RuleId, type Series, type Verdict } from './rules.ts';
 import { DEFAULT_LOADOUT, NO_INPUT, pack, type Input, type Loadout } from './robot.ts';
+import { DEFAULT_VISION, type VisionConfig } from './vision.ts';
 import { Bot, botLoadout, LEVELS, type Level } from './ai.ts';
 import { clamp } from './math.ts';
 import { TICK } from './spec.ts';
 
-export interface MatchConfig { rule: RuleId; series: Series; cards: boolean; realPace: boolean; aimAssist: boolean; fpvOnly: boolean }
-export const DEFAULT_CONFIG: MatchConfig = { rule: '2027', series: 'BO1', cards: true, realPace: false, aimAssist: true, fpvOnly: false };
+export interface MatchConfig { rule: RuleId; series: Series; cards: boolean; realPace: boolean; aimAssist: boolean; fpvOnly: boolean; vision: VisionConfig }
+export const DEFAULT_CONFIG: MatchConfig = { rule: '2027', series: 'BO1', cards: true, realPace: false, aimAssist: true, fpvOnly: false, vision: DEFAULT_VISION };
 
 export type Phase = 'prep' | 'check' | 'count' | 'fight' | 'settle' | 'over';
 export interface PlayerInfo { name: string; ready: boolean; connected: boolean; bot: Level | null }

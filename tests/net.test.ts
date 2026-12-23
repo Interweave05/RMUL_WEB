@@ -68,7 +68,7 @@ describe('联机', { concurrency: true }, () => {
   test('异常输入不影响服务器', async () => {
     const x = join('ZZZZ'); await until('提示房间不存在', () => x.err); assert.match(x.err, /没有找到/);
     const old = new Peer({ k: 'create', v: 0, name: 'x', load: DEFAULT_LOADOUT, cfg: DEFAULT_CONFIG }); await until('提示版本不一致', () => old.err);
-    const a = create({ series: 'BO9' as never, rule: '__proto__' as never }); await until('建房', () => a.meta); assert.equal(a.meta!.cfg.series, 'BO1'); assert.equal(a.meta!.cfg.rule, '2027');
+    const a = create({ series: 'BO9' as never, rule: '__proto__' as never, vision: { latency: 9, noise: 'x', fov: 90, timeout: 0.5 } as never }); await until('建房', () => a.meta); assert.equal(a.meta!.cfg.series, 'BO1'); assert.equal(a.meta!.cfg.rule, '2027'); assert.deepEqual(a.meta!.cfg.vision, { latency: 0.2, noise: 0.008, fov: 90, timeout: 0.5 }, '自瞄参数由服务器校验后发给双方');
     for (const bad of ['{', '[]', 'null', '{"k":"in","i":[[1,null,"x"],[2,9e99,0,0,0,1],"s"]}', '{"k":"in","i":5}', '{"k":"load","load":{"muzzle":99}}', '{"k":"load","load":null}', '{"k":"nope"}']) a.ws.send(bad);
     await wait(150); const n = a.snaps; await wait(200); assert.ok(a.snaps > n, '仍在正常推送'); assert.ok(a.snap!.load[0].muzzle <= 25, `弹速被限制，现为 ${a.snap!.load[0].muzzle}`);
     const spam = create(); await until('建房', () => spam.code); for (let i = 0; i < 900; i++) spam.ws.send('{"k":"ping","c":1}'); await until('刷消息会被断开', () => spam.closed === 4002, 3000);

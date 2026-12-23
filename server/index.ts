@@ -10,6 +10,7 @@ import { Match, DEFAULT_CONFIG, type MatchConfig } from '../shared/match.ts';
 import { RULESETS, SERIES_ROUNDS } from '../shared/rules.ts';
 import { decodeInput, PROTOCOL, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import { TICK } from '../shared/spec.ts';
+import { cleanVision } from '../shared/vision.ts';
 import { clientIp, CONFIG, ipKey, isLocal, Limiter, originOk, viaProxy } from './guard.ts';
 
 const argPort = process.argv.indexOf('--port');
@@ -54,7 +55,7 @@ function newCode(): string { for (;;) { const c = Array.from({ length: 4 }, () =
 function cleanConfig(c: Partial<MatchConfig> | undefined): MatchConfig {
   return {
     rule: c?.rule && Object.hasOwn(RULESETS, c.rule) ? c.rule : DEFAULT_CONFIG.rule, series: c?.series && Object.hasOwn(SERIES_ROUNDS, c.series) ? c.series : DEFAULT_CONFIG.series,
-    cards: c?.cards !== false, realPace: c?.realPace === true, aimAssist: c?.aimAssist !== false, fpvOnly: c?.fpvOnly === true,
+    cards: c?.cards !== false, realPace: c?.realPace === true, aimAssist: c?.aimAssist !== false, fpvOnly: c?.fpvOnly === true, vision: cleanVision(c?.vision),
   };
 }
 function seat(c: Client, r: Room, team: 0 | 1, name: string, load: object): void {

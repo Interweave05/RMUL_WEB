@@ -51,7 +51,7 @@ function online(opt: { cfg: typeof S.cfg } | { code: string }): void {
   r.onJoined = () => { history.replaceState(null, '', `${location.pathname}?room=${r.code}`); menu.refreshRoom(); if (r.team < 0) { hud.feed('座位已满，进入观战'); } };
   r.onError = (m) => { if (r !== session) return; toMenu(); menu.show('net'); menu.fail(m); };
 }
-function onMeta(m: Meta): void { if (session && session.team >= 0) updatePrepNote(m, session.team as 0 | 1); controls.assist = m.cfg.aimAssist; menu.refreshRoom(); if (m.final && phase === 'over') showResult(); }
+function onMeta(m: Meta): void { if (session && session.team >= 0) updatePrepNote(m, session.team as 0 | 1); controls.assist = m.cfg.aimAssist; controls.auto.configure(m.cfg.vision); menu.refreshRoom(); if (m.final && phase === 'over') showResult(); }
 
 // ---------------------------------------------------------------- 弹窗
 function openModal(e: HTMLElement): void { closeModal(); modal = el('div', 'modal', e); ui.append(modal); (e.querySelector('button') as HTMLElement | null)?.focus(); }
@@ -125,7 +125,8 @@ function hudFrame(f: Frame, dt: number): void {
   if (!me || i === -1) { hud.map(f.robots, -1, true); hud.veil('', ''); hud.card(''); return; }
   const en = f.robots[i === 0 ? 1 : 0]; const eye: V3 = [me.x, me.y, PIVOT_Z + EYE[2]]; const facing = Math.cos(Math.atan2(en.y - me.y, en.x - me.x) - me.gy) > 0.5; hud.map(f.robots, i, facing && clearLine(eye, [en.x, en.y, 0.45]));
   const load = S.load; const cross = director.impact(stage, me, en, s.team >= 0 ? load.muzzle : 23.8); const a = controls.lastAim; let lock = null; if (a && s.team >= 0) { const v = new THREE.Vector3(a.point[0], a.point[1], ARMOR_Z).project(stage.camera); lock = { x: v.x, y: v.y, s: Math.min(2.4, 1.9 / Math.max(0.6, Math.hypot(a.point[0] - me.x, a.point[1] - me.y))), fire: a.fire }; }
-  hud.own(me, f.t, rules, { cross, lock, spin: s.team >= 0 ? controls.spin : Math.abs(me.w) > 5, boost: controls.keys.has('ShiftLeft') && me.cap > 20, dt, w: innerWidth, h: innerHeight, heatGuard: load.heatGuard });
+  const vs = controls.auto.vision.state, aim = s.team < 0 || !controls.assist || !controls.aimHeld || me.hp <= 0 || en.hp <= 0 || vs === 'tracking' ? '' : vs === 'detecting' ? '识别中' : '没看到装甲板';
+  hud.own(me, f.t, rules, { cross, lock, aim, spin: s.team >= 0 ? controls.spin : Math.abs(me.w) > 5, boost: controls.keys.has('ShiftLeft') && me.cap > 20, dt, w: innerWidth, h: innerHeight, heatGuard: load.heatGuard });
   const over = me.heatLock > 0 && me.hp > 0 && f.ph === 'fight' && s.team >= 0; hud.veil(over ? (rules.overheatView === 'cut' ? '图传画面断开' : '热量超限') : '', over ? (me.heatLock === 2 ? '本局不再解锁' : `热量 ${Math.ceil(me.heat)}，约 ${(me.heat / rules.cooling).toFixed(1)} 秒后恢复`) : '', rules.overheatView);
   const blind = s.team >= 0 && me.blind > f.t && f.ph === 'fight'; hud.card(blind ? `黄牌\n操作界面遮挡 ${(me.blind - f.t).toFixed(0)} 秒` : ''); if (blind && blindTold !== me.yellow) { blindTold = me.yellow; }
 }

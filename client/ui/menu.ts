@@ -3,6 +3,7 @@ import type { MatchConfig, Meta } from '../../shared/match.ts';
 import type { RemoteSession } from '../session.ts';
 import { button, el, seg, slider, toggle } from './dom.ts';
 import { saveSettings, type Settings } from './settings.ts';
+import { aimPanel, describeVision } from './aimpanel.ts';
 
 export interface MenuHooks { startBot(): void; create(): void; join(code: string): void; apply(): void; leaveRoom(): void; ready(on: boolean): void; loadChanged(): void }
 type Tab = 'bot' | 'net' | 'load' | 'set';
@@ -28,11 +29,12 @@ export class Menu {
 
   private cfgRows(): HTMLElement[] {
     const c = this.s.cfg, set = (p: Partial<MatchConfig>) => { this.s.cfg = { ...this.s.cfg, ...p }; this.save(); };
+    const tune = button('调参数', 'link tune', () => this.body.replaceChildren(...aimPanel(this.s.cfg.vision, (v) => set({ vision: v }), () => this.show(this.tab)))); tune.hidden = !c.aimAssist;
     return [
       seg('赛制', [['BO1', '单局'], ['BO2', 'BO2 小组赛'], ['BO3', 'BO3 淘汰赛']], c.series, (v) => set({ series: v })),
       seg('规则', [['2027', '2027 命中回血'], ['2026', '2026 不回血']], c.rule, (v) => set({ rule: v })),
       toggle('只用第一视角', '和真实操作间一样，只能看图传', c.fpvOnly, (v) => set({ fpvOnly: v })),
-      toggle('允许自瞄', '按住右键锁定装甲板', c.aimAssist, (v) => set({ aimAssist: v })),
+      el('div', 'withlink', toggle('允许自瞄', '按住右键锁定装甲板', c.aimAssist, (v) => { set({ aimAssist: v }); tune.hidden = !v; }), tune),
     ];
   }
   private bot(): HTMLElement[] {
@@ -53,6 +55,7 @@ export class Menu {
     const cp = button('复制链接', 'sec', async () => { u.select(); try { await navigator.clipboard.writeText(url); } catch { document.execCommand('copy'); } cp.textContent = '已复制'; setTimeout(() => { cp.textContent = '复制链接'; }, 1600); });
     const seats = el('div', 'seats'); for (const i of [0, 1] as const) { const p = m?.players[i]; const has = p?.connected; seats.append(el('div', `seat t${i}${has ? '' : ' empty'}`, el('b', '', has ? p!.name : '等待对手'), el('span', '', has ? (p!.ready ? '已准备' : '整备中') : '把链接或房间码发过去'))); }
     const rows: HTMLElement[] = [el('div', 'roomcode', el('span', '', '房间码'), el('strong', '', r.code)), el('div', 'join', u, cp), seats]; if (localPage && r.lan.length > 1) rows.push(el('p', 'note', `这台电脑有多个网络地址，对方打不开时换这个：${r.lan.slice(1, 3).map((a) => a.replace('http://', '')).join('、')}`));
+    if (m) rows.push(el('p', 'note', m.cfg.aimAssist ? `本房间自瞄：${describeVision(m.cfg.vision)}` : '本房间不允许自瞄'));
     if (r.team >= 0) { this.mine = m?.players[r.team as 0 | 1].ready ?? false; const b = button(this.mine ? '取消准备' : '准备', this.mine ? 'sec' : 'go', () => this.h.ready(!this.mine)); rows.push(b); } else rows.push(el('p', 'note', '座位已满，正在观战'));
     rows.push(button('离开房间', 'link', () => this.h.leaveRoom())); return rows;
   }

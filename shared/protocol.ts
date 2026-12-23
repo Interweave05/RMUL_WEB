@@ -1,7 +1,7 @@
 import type { Input, Loadout } from './robot.ts';
 import type { MatchConfig, Meta, Snap } from './match.ts';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export type ClientMsg =
   | { k: 'create'; v: number; name: string; load: Loadout; cfg: MatchConfig }
   | { k: 'join'; v: number; code: string; name: string; load: Loadout; token?: string }
