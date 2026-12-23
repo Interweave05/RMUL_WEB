@@ -11,6 +11,7 @@
     "dev": "vite --host",
     "server": "node server/index.ts",
     "build": "vite build",
+    "build:public": "vite build --logLevel warn && node tools/precompress.ts",
     "start": "vite build --logLevel warn && node server/index.ts",
     "test": "node --test --test-concurrency=4 tests/*.test.ts",
     "typecheck": "tsc --noEmit"

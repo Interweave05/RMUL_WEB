@@ -19,7 +19,7 @@ export class Arena {
     const tl = new THREE.TextureLoader(manager), hl = new HDRLoader(manager);
     const tex = (n: string, srgb = false) => tl.loadAsync(`/assets/${n}`).then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; });
     const lm = (n: string) => hl.loadAsync(`/assets/${n}`).then((t) => { t.flipY = false; t.channel = 0; t.colorSpace = THREE.LinearSRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; });
-    const [gltf, alb, nr, lf, lv, envMap] = await Promise.all([new GLTFLoader(manager).loadAsync('/assets/arena.glb'), tex('floor_albedo.png', true), tex('floor_nr.png'), lm('lm_field.hdr'), lm('lm_venue.hdr'), hl.loadAsync('/assets/env.hdr')]);
+    const [gltf, alb, nr, lf, lv, envMap] = await Promise.all([new GLTFLoader(manager).loadAsync('/assets/arena.glb'), tex('floor_albedo.webp', true), tex('floor_nr.webp'), lm('lm_field.hdr'), lm('lm_venue.hdr'), hl.loadAsync('/assets/env.hdr')]);
     envMap.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer); this.env = pm.fromEquirectangular(envMap).texture; pm.dispose(); envMap.dispose();
     const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(p);

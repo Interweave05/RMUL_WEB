@@ -1,0 +1,36 @@
+# 用法见 deploy/README.md：把 .env.example 复制成 .env，填好域名，然后 docker compose up -d --build
+services:
+  game:
+    build: .
+    restart: unless-stopped
+    # 不对外开放端口，只让 caddy 访问，这样 TRUST_PROXY 才可信
+    expose: ["5180"]
+    environment:
+      TRUST_PROXY: "1"
+      MAX_ROOMS: "${MAX_ROOMS:-50}"
+      DRAIN_SECONDS: "170"
+    # 更新时等正在打的比赛结束，最多三分钟
+    stop_grace_period: 180s
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [game]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: "${DOMAIN:?请在 .env 里填写 DOMAIN}"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+volumes:
+  caddy_data:
+  caddy_config:

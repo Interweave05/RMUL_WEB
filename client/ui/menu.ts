@@ -48,10 +48,11 @@ export class Menu {
   }
   private roomView(r: RemoteSession): HTMLElement[] {
     const m = r.meta; if (!r.code) return [el('p', 'wait', '正在连接…'), button('取消', 'sec', () => this.h.leaveRoom())];
-    const host = r.lan[0] ?? location.origin, url = `${host}/?room=${r.code}`; const u = el('input', 'text url'); u.readOnly = true; u.value = url; u.setAttribute('aria-label', '邀请链接'); u.onclick = () => u.select();
+    const localPage = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname), host = (localPage && r.lan[0]) || location.origin, // 公网域名打开时，邀请链接就用这个域名
+      url = `${host}/?room=${r.code}`; const u = el('input', 'text url'); u.readOnly = true; u.value = url; u.setAttribute('aria-label', '邀请链接'); u.onclick = () => u.select();
     const cp = button('复制链接', 'sec', async () => { u.select(); try { await navigator.clipboard.writeText(url); } catch { document.execCommand('copy'); } cp.textContent = '已复制'; setTimeout(() => { cp.textContent = '复制链接'; }, 1600); });
     const seats = el('div', 'seats'); for (const i of [0, 1] as const) { const p = m?.players[i]; const has = p?.connected; seats.append(el('div', `seat t${i}${has ? '' : ' empty'}`, el('b', '', has ? p!.name : '等待对手'), el('span', '', has ? (p!.ready ? '已准备' : '整备中') : '把链接或房间码发过去'))); }
-    const rows: HTMLElement[] = [el('div', 'roomcode', el('span', '', '房间码'), el('strong', '', r.code)), el('div', 'join', u, cp), seats]; if (r.lan.length > 1) rows.push(el('p', 'note', `这台电脑有多个网络地址，对方打不开时换这个：${r.lan.slice(1, 3).map((a) => a.replace('http://', '')).join('、')}`));
+    const rows: HTMLElement[] = [el('div', 'roomcode', el('span', '', '房间码'), el('strong', '', r.code)), el('div', 'join', u, cp), seats]; if (localPage && r.lan.length > 1) rows.push(el('p', 'note', `这台电脑有多个网络地址，对方打不开时换这个：${r.lan.slice(1, 3).map((a) => a.replace('http://', '')).join('、')}`));
     if (r.team >= 0) { this.mine = m?.players[r.team as 0 | 1].ready ?? false; const b = button(this.mine ? '取消准备' : '准备', this.mine ? 'sec' : 'go', () => this.h.ready(!this.mine)); rows.push(b); } else rows.push(el('p', 'note', '座位已满，正在观战'));
     rows.push(button('离开房间', 'link', () => this.h.leaveRoom())); return rows;
   }

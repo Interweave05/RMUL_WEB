@@ -21,6 +21,8 @@ npm start
 
 两台电脑要在同一个局域网，或者都连着同一个 Tailscale 网络。房间页会列出这台电脑的所有地址，第一个打不开就换下一个。macOS 防火墙第一次可能会询问，选择允许。
 
+想让任何人都能从公网访问，见[公网部署](deploy/README.md)。
+
 比赛中断线会自动重连，刷新页面也能回到原座位。离线期间按规则每秒扣 5% 血量。
 
 ## 操作
@@ -72,6 +74,6 @@ npm test
 - `shared/`：规则、物理、自瞄、AI，浏览器和服务器共用，固定 120 Hz。
 - `server/`：静态文件和联机服务，服务器裁定命中，60 Hz 广播。
 - `client/`：画面、界面、声音、操作。
-- `tools/blender/`：用 Blender 重新生成机器人和赛场。完整烘焙各需约 5 分钟，平时不用运行。
+- `tools/blender/`：用 Blender 重新生成机器人和赛场。完整烘焙各需约 5 分钟，平时不用运行。烘焙完用 `tools/pack_textures.sh` 把贴图转成 WebP。
 
 第三方许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。

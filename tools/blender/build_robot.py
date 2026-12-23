@@ -4,7 +4,7 @@
 
 Input : tools/source/{geometry.json,meshes.npz}  (exported by fangzhen `python -m showcase.cinema`;
         CAD meshes from rm-controls/rm_description, BSD-3-Clause)
-Output: public/assets/robot.glb + robot_chassis_orm.png + robot_gimbal_orm.png
+Output: public/assets/robot.glb + robot_{chassis,gimbal,small}.png (then run tools/pack_textures.sh)
 
 Coordinates stay z-up / x-forward / metres (glTF is written with export_yup=False).
 Node origins are the joint frames used by shared/robotspec.ts.

@@ -1,0 +1,4 @@
+# Caddy 自动申请和续期 HTTPS 证书，默认就会转发 WebSocket 和 X-Forwarded-For
+{$DOMAIN} {
+	reverse_proxy game:5180
+}

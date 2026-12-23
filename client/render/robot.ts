@@ -11,7 +11,7 @@ export interface RobotAssets { hi: Map<string, { geo: THREE.BufferGeometry; mat:
 
 export async function loadRobotAssets(manager: THREE.LoadingManager): Promise<RobotAssets> {
   const gl = new GLTFLoader(manager), tl = new THREE.TextureLoader(manager);
-  const map = (n: string) => tl.loadAsync(`/assets/robot_${n}.png`).then((t) => { t.flipY = false; t.anisotropy = 8; return t; });
+  const map = (n: string) => tl.loadAsync(`/assets/robot_${n}.webp`).then((t) => { t.flipY = false; t.anisotropy = 8; return t; });
   const [hi, lo, chassis, gimbal, small] = await Promise.all([gl.loadAsync('/assets/robot.glb'), gl.loadAsync('/assets/robot_lo.glb'), map('chassis'), map('gimbal'), map('small')]);
   const H: RobotAssets['hi'] = new Map(), L: RobotAssets['lo'] = new Map();
   const rootName = (o: THREE.Object3D, scene: THREE.Object3D) => { let p = o; while (p.parent && p.parent !== scene) p = p.parent; return p.name.replace(/[._]\d+$/, ''); };

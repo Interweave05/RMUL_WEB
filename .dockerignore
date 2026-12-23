@@ -1,0 +1,10 @@
+.git
+.claude
+node_modules
+dist
+tests
+tools/blender
+tools/source
+deploy
+*.md
+*.command

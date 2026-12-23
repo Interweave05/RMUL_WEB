@@ -2,7 +2,7 @@
 
   blender -b --factory-startup --python tools/blender/build_arena.py -- [--fast] [--nobake] [--preview p.png]
 
-Output (public/assets): arena.glb, lm_field.hdr, lm_venue.hdr (irradiance/pi), env.hdr, floor_*.png
+Output (public/assets): arena.glb, lm_field.hdr, lm_venue.hdr (irradiance/pi), env.hdr, floor_*.png (then run tools/pack_textures.sh)
 z-up metres. Direct light of the four rig spots is real-time in game; everything else is baked here.
 """
 import math, random, sys, time, json

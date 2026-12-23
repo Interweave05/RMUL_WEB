@@ -3,3 +3,4 @@
 *.npz binary
 *.png binary
 *.command text eol=lf
+*.webp binary
