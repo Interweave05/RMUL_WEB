@@ -138,4 +138,12 @@ node tools/bench_aim.ts
 - `client/`：画面、界面、声音、操作。
 - `tools/blender/`：用 Blender 重新生成机器人和赛场。完整烘焙各需约 5 分钟，平时不用运行。烘焙完用 `tools/pack_textures.sh` 把贴图转成 WebP。
 
-第三方许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+## 许可证
+
+Copyright (C) 2026 KevinXu07
+
+除下面列出的第三方内容外，本项目的代码、赛场模型、贴图和音效按 [GNU AGPL v3.0](LICENSE) 发布。可以使用、修改和商用，条件是分发时附上源码并沿用同一许可证。改过之后架成网站给别人玩，也要向玩家提供修改后的源码。
+
+- 机器人模型（`public/assets/robot*`、`tools/source/meshes.npz`）里来自 [rm_description](https://github.com/rm-controls/rm_description) 的网格是 BSD 3-Clause，Copyright (c) 2021 Qiayuan Liao，要保留原版权声明。本项目另加的部件和材质按 AGPL v3.0。
+- 渲染库和字体按各自的许可证，见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+- 许可证不包含 RoboMaster 的名称和标志。本项目是非官方作品，与大疆创新、RoboMaster 组委会无关。

@@ -1,5 +1,7 @@
 # 第三方内容
 
+下表内容不在本项目的 AGPL-3.0 许可证范围内，按各自的许可证使用。本项目自己的部分见 [LICENSE](LICENSE)。
+
 | 内容 | 用在哪里 | 许可证 |
 | --- | --- | --- |
 | [rm_description](https://github.com/rm-controls/rm_description)，提交 `a4b31828`，Copyright (c) 2021 Qiayuan Liao | 机器人外形网格。经本地仿真项目导出到 `tools/source/meshes.npz`，再由 `tools/blender/` 重建材质和细节，输出 `public/assets/robot*.glb` | BSD 3-Clause，全文见 `tools/source/LICENSE-rm_description` |

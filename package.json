@@ -2,6 +2,7 @@
   "name": "rm-infantry-1v1",
   "version": "1.0.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "RMUL 步兵对抗赛 1V1 模拟对战：人机 / 双人联机",
   "engines": {
