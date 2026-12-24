@@ -16,3 +16,5 @@ export function fineSlider(label: string, min: number, max: number, step: number
   return el('div', 'row sl', el('span', 'lab', label), i, n);
 }
 export function slider(label: string, min: number, max: number, step: number, value: number, fmt: (v: number) => string, on: (v: number) => void): HTMLElement { const i = el('input'); i.type = 'range'; i.min = String(min); i.max = String(max); i.step = String(step); i.value = String(value); i.setAttribute('aria-label', label); const o = el('output', '', fmt(value)); const fill = () => i.style.setProperty('--p', `${((+i.value - min) / (max - min)) * 100}%`); fill(); i.oninput = () => { o.textContent = fmt(+i.value); fill(); on(+i.value); }; return el('div', 'row sl', el('span', 'lab', label), i, o); }
+/** 名字，开发者后面带标记 */
+export function nameTag(name: string, dev?: boolean): (Node | string)[] { return dev ? [name, el('i', 'dev', t('开发者'))] : [name]; }

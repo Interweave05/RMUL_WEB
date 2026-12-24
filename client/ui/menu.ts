@@ -3,7 +3,7 @@ import type { MatchConfig, Meta } from '../../shared/match.ts';
 import type { RemoteSession } from '../session.ts';
 import { RANK, type Board, type BoardRow, type Stats } from '../../shared/protocol.ts';
 import { DISTS, DRILLS, SPEEDS, type Drill, type TrainConfig } from '../../shared/training.ts';
-import { button, el, fineSlider, seg, slider, toggle } from './dom.ts';
+import { button, el, fineSlider, nameTag, seg, slider, toggle } from './dom.ts';
 import { saveSettings, SENS_MAX, SENS_MIN, turnCm, type Settings } from './settings.ts';
 import { aimPanel, describeVision } from './aimpanel.ts';
 import { fetchBoard } from '../ranks.ts';
@@ -89,15 +89,20 @@ export class Menu {
     const load = (): void => { const id = ++n, aim = this.rankAim!; box.replaceChildren(el('p', 'note', t('正在读取…'))); void fetchBoard(aim).then((b) => { if (id === n && box.isConnected) box.replaceChildren(...this.boardView(b, aim, load)); }); }; load();
     return [seg(t('榜单'), [[1, side(true)], [0, side(false)]], +this.rankAim, (v) => { this.rankAim = v === 1; load(); }), box];
   }
+  /** 自己的编号：昵称会重、会改，找管理员时报这个 */
+  private idRow(id: string): HTMLElement {
+    const cp = button(t('复制'), 'link', async () => { try { await navigator.clipboard.writeText(id); } catch { getSelection()?.selectAllChildren(code); document.execCommand('copy'); } cp.textContent = t('已复制'); setTimeout(() => { cp.textContent = t('复制'); }, 1600); }), code = el('code', '', id);
+    return el('p', 'note myid', t('你的编号：'), code, cp);
+  }
   private boardView(b: Board | null, aim: boolean, load: () => void): HTMLElement[] {
     if (!b) return [el('p', 'note', t('读取不到排行榜，可能是服务器没有启用，或者网络断了。')), button(t('重新读取'), 'sec', load)];
-    const line = (q: BoardRow) => { const name = el('div', '', el('span', '', q.name)); if (q.prog) { const tag = el('i', '', t('自接自瞄')); tag.dataset.tip = t('这位玩家用的是自己接入的自瞄算法，不是游戏自带的'); name.append(tag); } return el('tr', q.me ? 'me' : '', el('td', '', q.rank ? String(q.rank) : '—'), el('td', '', name), el('td', '', String(q.rating)), el('td', '', String(q.games)), el('td', '', `${Math.round((q.wins / q.games) * 100)}%`)); };
+    const line = (q: BoardRow) => { const name = el('div', '', el('span', '', q.name)); if (q.dev) name.append(el('i', 'dev', t('开发者'))); if (q.prog) { const tag = el('i', '', t('自接自瞄')); tag.dataset.tip = t('这位玩家用的是自己接入的自瞄算法，不是游戏自带的'); name.append(tag); } return el('tr', q.me ? 'me' : '', el('td', '', q.rank ? String(q.rank) : '—'), el('td', '', name), el('td', '', String(q.rating)), el('td', '', String(q.games)), el('td', '', `${Math.round((q.wins / q.games) * 100)}%`)); };
     const out: HTMLElement[] = [], left = RANK.need - (b.me?.games ?? 0);
     if (b.warn) out.push(el('p', 'note bad', t('你的昵称“{0}”违规，已警告并清空你的排行榜成绩。换一个文明的昵称才能继续匹配。', b.warn)));
     if (b.me && !b.me.rank) out.push(el('p', 'note', left > 0 ? t('你现在 {0} 分，再打 {1} 局在线匹配就能上榜。', b.me.rating, left) : t('你现在 {0} 分，暂时没有显示在榜上。', b.me.rating))); else if (!b.me) out.push(el('p', 'note', t('你还没有计分的对局，打满 {0} 局在线匹配就能上榜。', RANK.need)));
     if (b.top.length) { const body = el('tbody', '', ...b.top.map(line)); if (b.me?.rank && b.me.rank > b.top.length) body.append(line(b.me)); out.push(el('table', '', el('thead', '', el('tr', '', ...['', t('名字'), t('等级分'), t('局数'), t('胜率')].map((t) => el('th', '', t)))), body)); } else out.push(el('p', 'empty', t('还没有人上榜')));
     if (b.top.some((q) => q.prog)) out.push(el('p', 'note', t('标“自接自瞄”的玩家，最近一局用的是自己接入的自瞄算法，不是游戏自带的。'))); // 手机上没有悬停，这里也写一遍
-    out.push(el('p', 'note', t('只算自瞄选“{0}”的在线匹配，中途退出算输。{1} 天没打会先从榜上隐藏。成绩跟着这个浏览器走，清除网站数据后要从头开始。', aim ? t('使用') : t('不使用'), RANK.days))); return out;
+    out.push(el('p', 'note', t('只算自瞄选“{0}”的在线匹配，中途退出算输。{1} 天没打会先从榜上隐藏。成绩跟着这个浏览器走，清除网站数据后要从头开始。', aim ? t('使用') : t('不使用'), RANK.days))); if (b.id) out.push(this.idRow(b.id)); return out;
   }
   private newRoom(): HTMLElement[] { return [el('div', 'subhead', el('b', '', t('创建房间')), button(t('返回'), 'link', () => this.show('net'))), ...this.cfgRows(), button(t('创建房间'), 'go', () => this.h.create())]; }
   private queueView(r: RemoteSession): HTMLElement[] {
@@ -109,7 +114,7 @@ export class Menu {
     const localPage = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname), host = (localPage && r.lan[0]) || location.origin, // 公网域名打开时，邀请链接就用这个域名
       url = `${host}/?room=${r.code}`; const u = el('input', 'text url'); u.readOnly = true; u.value = url; u.setAttribute('aria-label', t('邀请链接')); u.onclick = () => u.select();
     const cp = button(t('复制链接'), 'sec', async () => { u.select(); try { await navigator.clipboard.writeText(url); } catch { document.execCommand('copy'); } cp.textContent = t('已复制'); setTimeout(() => { cp.textContent = t('复制链接'); }, 1600); });
-    const seats = el('div', 'seats'); for (const i of [0, 1] as const) { const p = m?.players[i]; const has = p?.connected; seats.append(el('div', `seat t${i}${has ? '' : ' empty'}`, el('b', '', has ? p!.name : t('等待对手')), el('span', '', has ? (p!.ready ? t('已准备') : t('整备中')) : t('把链接或房间码发过去')))); }
+    const seats = el('div', 'seats'); for (const i of [0, 1] as const) { const p = m?.players[i]; const has = p?.connected; seats.append(el('div', `seat t${i}${has ? '' : ' empty'}`, el('b', '', ...(has ? nameTag(p!.name, p!.dev) : [t('等待对手')])), el('span', '', has ? (p!.ready ? t('已准备') : t('整备中')) : t('把链接或房间码发过去')))); }
     if (r.quick) { const on = r.team >= 0 && m?.players[r.team as 0 | 1].ready; return [el('div', 'subhead', el('b', '', t('找到对手'))), seats, ...(m ? [el('p', 'note', m.cfg.aimAssist ? t('这局双方都可以用自瞄。') : t('这局双方都不能用自瞄。'))] : []), on ? el('p', 'note', t('你已准备，等对方准备好就开打。')) : button(t('准备'), 'go', () => this.h.ready(true)), this.h.chat, button(t('退出匹配'), 'link', () => this.h.leaveRoom())]; }
     const rows: HTMLElement[] = [el('div', 'roomcode', el('span', '', t('房间码')), el('strong', '', r.code)), el('div', 'join', u, cp), seats]; if (localPage && r.lan.length > 1) rows.push(el('p', 'note', t('这台电脑有多个网络地址，对方打不开时换这个：{0}', r.lan.slice(1, 3).map((a) => a.replace('http://', '')).join(t('、')))));
     if (m) rows.push(el('p', 'note', m.cfg.aimAssist ? t('本房间自瞄：{0}', describeVision(m.cfg.vision)) : t('本房间不允许自瞄')));
@@ -160,7 +165,7 @@ export interface AfterState { voted: boolean; asked: boolean; gone: boolean; qui
 
 export function resultCard(m: Meta, team: number, hooks: { again(): void; next(): void; quit(): void }, st: AfterState): HTMLElement {
   const f = m.final!, win = team >= 0 ? (f.winner === -1 ? t('平局') : f.winner === team ? t('胜利') : t('落败')) : f.winner === -1 ? t('平局') : f.winner ? t('蓝方胜') : t('红方胜'); const c = el('section', `result ${f.winner === 0 ? 'w0' : f.winner === 1 ? 'w1' : ''}`); c.append(el('h2', '', win), el('p', 'sub', tr(f.reason)));
-  const table = el('table'); table.append(el('thead', '', el('tr', '', el('th', '', ''), ...m.players.map((p, i) => el('th', `t${i}`, p.name))))); const b = el('tbody'); const sum = (k: 'dealt' | 'shots' | 'hits' | 'healed', i: number) => m.results.reduce((s, r) => s + r[k][i], 0); const row = (l: string, g: (i: 0 | 1) => string) => b.append(el('tr', '', el('td', '', l), el('td', '', g(0)), el('td', '', g(1))));
+  const table = el('table'); table.append(el('thead', '', el('tr', '', el('th', '', ''), ...m.players.map((p, i) => el('th', `t${i}`, ...nameTag(p.name, p.dev)))))); const b = el('tbody'); const sum = (k: 'dealt' | 'shots' | 'hits' | 'healed', i: number) => m.results.reduce((s, r) => s + r[k][i], 0); const row = (l: string, g: (i: 0 | 1) => string) => b.append(el('tr', '', el('td', '', l), el('td', '', g(0)), el('td', '', g(1))));
   m.results.forEach((r, i) => row(m.results.length > 1 ? t('第 {0} 局剩余血量', i + 1) : t('剩余血量'), (j) => String(r.hp[j]))); row(t('造成伤害'), (i) => String(sum('dealt', i))); if (m.cfg.rule === '2027') row(t('命中回血'), (i) => String(sum('healed', i))); row(t('发弹 / 命中'), (i) => `${sum('shots', i)} / ${sum('hits', i)}`); row(t('命中率'), (i) => (sum('shots', i) ? `${Math.round((sum('hits', i) / sum('shots', i)) * 100)}%` : '—')); table.append(b); c.append(table);
   const act = el('div', 'acts'), foe = team >= 0 ? m.players[1 - team].name : '', say = (s: string) => { const p = el('p', 'note', s); p.setAttribute('role', 'status'); c.append(p); };
   if (st.rated) c.append(el('p', 'rated', st.rated));

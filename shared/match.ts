@@ -11,7 +11,7 @@ export interface MatchConfig { rule: RuleId; series: Series; cards: boolean; rea
 export const DEFAULT_CONFIG: MatchConfig = { rule: '2027', series: 'BO1', cards: true, realPace: false, aimAssist: true, fpvOnly: false, vision: DEFAULT_VISION };
 
 export type Phase = 'prep' | 'check' | 'count' | 'fight' | 'settle' | 'over';
-export interface PlayerInfo { name: string; ready: boolean; connected: boolean; bot: Level | null }
+export interface PlayerInfo { name: string; ready: boolean; connected: boolean; bot: Level | null; /** 本站开发者，由服务器按身份码认定 */ dev?: boolean }
 export interface RoundResult extends Verdict { hp: [number, number]; dealt: [number, number]; shots: [number, number]; hits: [number, number]; healed: [number, number]; time: number }
 export interface Meta {
   cfg: MatchConfig; round: number; score: [number, number]; players: [PlayerInfo, PlayerInfo]; results: RoundResult[];
@@ -129,7 +129,7 @@ export class Match {
     this.world = this.makeWorld(); this.setPhase('prep');
   }
   /** 座位空出来给新的人 */
-  vacate(team: Team): void { const s = this.slots[team]; s.info.name = ''; s.info.ready = false; s.info.connected = false; s.queue = []; s.last = { ...NO_INPUT }; this.metaDirty = true; }
+  vacate(team: Team): void { const s = this.slots[team]; s.info.name = ''; s.info.dev = undefined; s.info.ready = false; s.info.connected = false; s.queue = []; s.last = { ...NO_INPUT }; this.metaDirty = true; }
   /** 同一房间再来一场 */
   rematch(): void {
     this.seedBase = (this.seedBase * 1103515245 + 12345) >>> 0; const M = this.meta; M.round = 0; M.score = [0, 0]; M.results = []; M.final = null; this.nextRound();

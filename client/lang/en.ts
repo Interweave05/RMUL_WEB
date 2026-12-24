@@ -47,6 +47,7 @@ export const EN: Record<string, string> = {
 
   // 排行榜
   '榜单': 'Board', '正在读取…': 'Loading…', '读取不到排行榜，可能是服务器没有启用，或者网络断了。': "Can't load the leaderboard. It may be disabled on this server, or you may be offline.", '重新读取': 'Try again',
+  '开发者': 'Developer', '你的编号：': 'Your ID: ', '复制': 'Copy',
   '自接自瞄': 'Own auto-aim', '这位玩家用的是自己接入的自瞄算法，不是游戏自带的': 'This player uses an auto-aim algorithm they plugged in themselves, not the built-in one', '标“自接自瞄”的玩家，最近一局用的是自己接入的自瞄算法，不是游戏自带的。': '“Own auto-aim” means the player used an algorithm they plugged in themselves in their latest match, not the built-in one.',
   '你现在 {0} 分，再打 {1} 局在线匹配就能上榜。': 'Your rating is {0}. Play {1} more quick {1|match|matches} to get listed.', '你现在 {0} 分，暂时没有显示在榜上。': 'Your rating is {0}. You are not listed at the moment.', '你还没有计分的对局，打满 {0} 局在线匹配就能上榜。': 'You have no rated matches yet. Play {0} quick matches to get listed.',
   '等级分': 'Rating', '局数': 'Played', '胜率': 'Wins', '还没有人上榜': 'Nobody is listed yet',

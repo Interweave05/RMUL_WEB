@@ -7,6 +7,8 @@
  *   node server/ranksadmin.ts warns                   看警告记录
  *   node server/ranksadmin.ts hide <编号>             只从榜上隐藏，不清成绩（比如确认作弊）
  *   node server/ranksadmin.ts show <编号>             恢复显示
+ *   node server/ranksadmin.ts dev <编号>              在他名字后面标“开发者”，编号在他自己的“排行”页最下面
+ *   node server/ranksadmin.ts undev <编号>            去掉“开发者”
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,7 +19,7 @@ if (!existsSync(file)) { console.error(`没有找到 ${file}，还没人打过�
 const ranks = new Ranks(dataDir()), { db } = ranks, fail = (s: string): void => { console.error(s); process.exitCode = 1; };
 const table = (where: string, ...a: string[]): void => TABLES.forEach((t, i) => {
   const L = db.prepare(`SELECT * FROM ${t} WHERE games>0 ${where} ORDER BY rating DESC LIMIT 100`).all(...a) as unknown as Row[]; console.log(`${i ? '\n' : ''}${BOARDS[i]}${L.length ? '' : '：没有'}`);
-  if (L.length) console.table(L.map((r) => ({ 编号: r.id, 昵称: r.name, 等级分: Math.round(r.rating), 局数: r.games, 胜: r.wins, 自接自瞄: r.prog ? '是' : '', 已隐藏: r.hidden ? '是' : '', 警告次数: ranks.warns(r.id) || '', 最近: time(r.last) })));
+  if (L.length) console.table(L.map((r) => ({ 编号: r.id, 昵称: r.name, 等级分: Math.round(r.rating), 局数: r.games, 胜: r.wins, 自接自瞄: r.prog ? '是' : '', 已隐藏: r.hidden ? '是' : '', 开发者: ranks.isDev(r.id) ? '是' : '', 警告次数: ranks.warns(r.id) || '', 最近: time(r.last) })));
 });
 /** 编号或昵称对应到一个人。两个榜上的昵称可能不一样，要说清楚是哪个违规 */
 function clear(who: string, said?: string): void {
@@ -34,5 +36,8 @@ else if (cmd === 'clear' && id) clear(id, name);
 else if (cmd === 'undo' && id) { const u = ranks.undo(id); if (!u) fail('这个编号没有警告记录'); else console.log(`已撤销对“${u.name}”的警告${u.back ? '，成绩已恢复' : ''}${u.kept ? `。他清空后又打过，有 ${u.kept} 个榜保留现在的成绩` : ''}`); }
 else if (cmd === 'warns') { const L = db.prepare('SELECT at, id, name FROM warns ORDER BY at DESC LIMIT 100').all() as { at: number; id: string; name: string }[]; if (L.length) console.table(L.map((w) => ({ 时间: time(w.at), 编号: w.id, 违规昵称: w.name }))); else console.log('还没有警告过谁'); }
 else if ((cmd === 'hide' || cmd === 'show') && id) { if (ranks.hide(id, cmd === 'hide')) console.log(cmd === 'hide' ? '已隐藏，几秒后生效' : '已恢复显示，几秒后生效'); else fail('没有这个编号'); }
-else fail('用法：list | find <文字> | clear <编号或昵称> | undo <编号> | warns | hide <编号> | show <编号>');
+else if ((cmd === 'dev' || cmd === 'undev') && id) {
+  if (!/^[0-9a-f]{16}$/.test(id)) fail('编号是 16 位数字和小写字母，在自己的“排行”页最下面复制'); else if (cmd === 'undev' && !ranks.isDev(id)) fail('这个编号没有标成开发者');
+  else { ranks.setDev(id, cmd === 'dev'); console.log(cmd === 'dev' ? '已标成开发者。排行榜几秒后显示，对战从下次进房间开始显示' : '已去掉开发者标记'); }
+} else fail('用法：list | find <文字> | clear <编号或昵称> | undo <编号> | warns | hide <编号> | show <编号> | dev <编号> | undev <编号>');
 db.close(); // 不关会留下自己名下的临时文件，用 sudo 运行时会让服务器写不了

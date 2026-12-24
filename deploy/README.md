@@ -102,6 +102,15 @@ docker compose exec game node server/ranksadmin.ts clear 编号
 | `warns` | 看警告记录 |
 | `hide 编号` | 只从榜上隐藏，不清成绩，比如确认作弊时 |
 | `show 编号` | 恢复显示 |
+| `dev 编号` | 在他名字后面标“开发者”，`undev 编号` 去掉 |
+
+要给自己标“开发者”：用平时打比赛的浏览器打开网站，“排行”页最下面有“你的编号”，复制下来，在服务器上运行：
+
+```bash
+docker compose exec game node server/ranksadmin.ts dev 编号
+```
+
+排行榜几秒后显示，对战从下次进房间开始显示，双方都看得到。编号跟着浏览器走，换设备或清除网站数据后会变，要重新标。
 
 不用 Docker 时，加上 `DATA_DIR=/var/lib/rmul-1v1` 用 `sudo` 直接运行 `node server/ranksadmin.ts`。
 

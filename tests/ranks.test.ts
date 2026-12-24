@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { WebSocket } from 'ws';
 import { elo, idOf, MASK, Ranks, type Rated, type Side } from '../server/ranks.ts';
+import { DEFAULT_CONFIG, type Meta } from '../shared/match.ts';
 import { DEFAULT_LOADOUT } from '../shared/robot.ts';
 import { decodeInput, encodeInput, PROTOCOL, RANK, type Board, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 
@@ -96,6 +97,15 @@ describe('服务器', { concurrency: true }, () => {
     b.ws.close(); await until('这局照常计分', () => a.rated, 40_000); a.ws.close(); const d = new DatabaseSync(join(dir, 'ranks.db')); assert.equal((d.prepare('SELECT name FROM players WHERE id=?').get(idOf(key('m'))) as { name: string }).name, MASK); d.close();
     const again = new Peer(s.port, '7.7.7.7', ' 脏话 ', key('m')), copy = new Peer(s.port, '9.9.9.9', '脏话', key('r')); await until('都被拦下', () => again.err && copy.err); assert.match(again.err, /你的昵称违规/); assert.match(copy.err, /^这个昵称违规/); assert.equal(again.team, -1);
     const fine = new Peer(s.port, '7.7.7.7', '好名字', key('m')); await wait(500); assert.equal(fine.err, ''); assert.match(run('undo', idOf(key('m'))).out, /已撤销/); assert.equal(run('undo', idOf(key('m'))).code, 1); for (const p of [again, copy, fine]) p.ws.close();
+  });
+  test('开发者标记：按编号认人，排行榜和房间里都显示，改同样的昵称冒充不了；编号只发给本人', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rm-ranks-')); dirs.push(dir); const k = new Ranks(dir); for (let i = 0; i < 5; i++) k.of(true).record([{ ...side('d'), name: '同名' }, { ...side('e'), name: '同名' }], 0, Date.now()); k.db.close(); const s = await boot(dir), id = idOf(key('d'));
+    const mine = await board(s.port, key('d')); assert.equal(mine.id, id); assert.equal((await board(s.port)).id, undefined); assert.ok(!JSON.stringify(await board(s.port, key('e'))).includes(id), '看不到别人的编号'); assert.equal(mine.top[0].dev, undefined);
+    const run = (...x: string[]) => spawnSync(process.execPath, ['server/ranksadmin.ts', ...x], { env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' }).status; assert.equal(run('dev', '同名'), 1, '只认编号'); assert.equal(run('undev', id), 1); assert.equal(run('dev', id), 0); await wait(3200); assert.deepEqual((await board(s.port)).top.map((q) => !!q.dev), [true, false]);
+    const metas = new Map<string, Meta>(), open = (n: string, first: ClientMsg) => { const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`), p = { ws, code: '' }; ws.on('error', () => {}); ws.on('open', () => ws.send(JSON.stringify(first))); ws.on('message', (raw) => { const m = JSON.parse(String(raw)) as ServerMsg; if (m.k === 'joined') p.code = m.code; else if (m.k === 'meta') metas.set(n, m.m); }); return p; };
+    const base = { v: PROTOCOL, name: '同名', load: DEFAULT_LOADOUT }, a = open('a', { k: 'create', ...base, cfg: DEFAULT_CONFIG, key: key('d') }); await until('建房', () => a.code); const b = open('b', { k: 'join', ...base, code: a.code, key: key('e') }); const devs = () => metas.get('b')?.players.map((p) => !!p.dev);
+    await until('两人都在', () => metas.get('b')?.players.every((p) => p.connected)); assert.deepEqual(devs(), [true, false]); a.ws.close(); await until('房主离开', () => metas.get('b')!.players[0].connected === false); const c = open('c', { k: 'join', ...base, code: a.code }); await until('别人坐到他的位置', () => c.code && metas.get('b')!.players[0].connected); assert.deepEqual(devs(), [false, false], '标记不留给后来的人');
+    assert.equal(run('undev', id), 0); await wait(3200); assert.equal((await board(s.port)).top[0].dev, undefined); for (const p of [b, c]) p.ws.close();
   });
   test('数据目录写不了时照常能玩，排行榜返回 503', async () => { const s = await boot('/dev/null/x'); assert.equal((await fetch(`http://127.0.0.1:${s.port}/leaderboard`)).status, 503); assert.equal((await fetch(`http://127.0.0.1:${s.port}/healthz`)).status, 200); assert.ok(!existsSync('/dev/null/x')); });
 });

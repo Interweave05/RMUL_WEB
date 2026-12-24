@@ -3,7 +3,7 @@ import type { MatchConfig, Meta, Phase, Snap } from './match.ts';
 
 export const PROTOCOL = 3;
 export type ClientMsg =
-  | { k: 'create'; v: number; name: string; load: Loadout; cfg: MatchConfig }
+  | { k: 'create'; v: number; name: string; load: Loadout; cfg: MatchConfig; key?: string }
   | { k: 'join'; v: number; code: string; name: string; load: Loadout; token?: string; key?: string }
   | { k: 'ready'; on: boolean } | { k: 'load'; load: Loadout } | { k: 'in'; i: number[][] } | { k: 'rematch' } | { k: 'ping'; c: number } | { k: 'say'; i: number }
   /** key 是浏览器自己生成的身份码，用来算排行榜；旧版页面不带，照样能打，只是不计分 */
@@ -35,5 +35,5 @@ export interface Stats { online: number; playing: number; waiting: number }
 /** 排行榜规则：打满几局上榜；多少天没打先不显示 */
 export const RANK = { need: 5, days: 30 };
 /** /leaderboard 返回的排行榜，?aim=0 是不使用自瞄的榜，不带参数是使用自瞄的榜。rank 为 0 表示还没上榜；prog 表示最近一局用了自己写的自瞄程序 */
-export interface BoardRow { rank: number; name: string; rating: number; games: number; wins: number; prog: boolean; me?: boolean }
-export interface Board { total: number; top: BoardRow[]; me: BoardRow | null; /** 查询者因为昵称违规被警告过，这里是那个昵称。换名字打过一局计分的就不再带 */ warn?: string }
+export interface BoardRow { rank: number; name: string; rating: number; games: number; wins: number; prog: boolean; me?: boolean; /** 本站开发者 */ dev?: boolean }
+export interface Board { total: number; top: BoardRow[]; me: BoardRow | null; /** 查询者因为昵称违规被警告过，这里是那个昵称。换名字打过一局计分的就不再带 */ warn?: string; /** 查询者自己的编号，只发给本人，联系管理员时用 */ id?: string }

@@ -35,7 +35,7 @@ export type Rated = { why: string } | { d: [number, number]; r: [number, number]
 
 /** 一个榜。两个榜各用一套表，分数和局数互不影响 */
 class Ladder {
-  private db: DatabaseSync; private t: string; private other: string; private g: string; private cache: { at: number; rows: Row[]; total: number } | null = null;
+  private db: DatabaseSync; private devs = new Set<string>(); private t: string; private other: string; private g: string; private cache: { at: number; rows: Row[]; total: number } | null = null;
   constructor(db: DatabaseSync, aim: boolean) {
     this.db = db; [this.t, this.other] = aim ? TABLES : [TABLES[1], TABLES[0]]; this.g = aim ? 'games' : 'games_manual';
     db.exec(`CREATE TABLE IF NOT EXISTS ${this.t}(id TEXT PRIMARY KEY, name TEXT NOT NULL, rating REAL NOT NULL, games INTEGER NOT NULL, wins INTEGER NOT NULL, prog INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL) STRICT;
@@ -64,9 +64,10 @@ class Ladder {
   board(key: string, now = Date.now()): Board {
     const since = now - RANK.days * DAY, on = 'games>=? AND hidden=0 AND last>?';
     if (!this.cache || Math.abs(now - this.cache.at) > 3000) {
+      this.devs = new Set((this.db.prepare('SELECT id FROM devs').all() as { id: string }[]).map((r) => r.id));
       this.cache = { at: now, rows: this.db.prepare(`SELECT * FROM ${this.t} WHERE ${on} ORDER BY rating DESC, last DESC LIMIT ?`).all(NEED, since, TOP) as unknown as Row[], total: (this.db.prepare(`SELECT count(*) n FROM ${this.t} WHERE ${on}`).get(NEED, since) as { n: number }).n };
     }
-    const id = idOf(key), show = (q: Row, rank: number): BoardRow => ({ rank, name: q.name, rating: Math.round(q.rating), games: q.games, wins: q.wins, prog: !!q.prog });
+    const id = idOf(key), show = (q: Row, rank: number): BoardRow => ({ rank, name: q.name, rating: Math.round(q.rating), games: q.games, wins: q.wins, prog: !!q.prog, ...(this.devs.has(q.id) ? { dev: true } : {}) });
     const top = this.cache.rows.map((q, i): BoardRow => (q.id === id ? { ...show(q, i + 1), me: true } : show(q, i + 1))); let me = top.find((q) => q.me) ?? null;
     if (!me && id) {
       const q = this.get(id); if (q?.games) { const listed = q.games >= NEED && !q.hidden && q.last > since; me = { ...show(q, listed ? (this.db.prepare(`SELECT count(*) n FROM ${this.t} WHERE ${on} AND rating>?`).get(NEED, since, q.rating) as { n: number }).n + 1 : 0), me: true }; }
@@ -80,6 +81,8 @@ export class Ranks {
     if (dir !== ':memory:') mkdirSync(dir, { recursive: true });
     this.db = new DatabaseSync(dir === ':memory:' ? dir : join(dir, 'ranks.db'));
     this.db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY;');
+    // 名字后面标“开发者”的人
+    this.db.exec('CREATE TABLE IF NOT EXISTS devs(id TEXT PRIMARY KEY) STRICT;');
     this.aim = new Ladder(this.db, true); this.manual = new Ladder(this.db, false);
     // 每次警告一行；old 是清空前的成绩，撤销时用
     this.db.exec('CREATE TABLE IF NOT EXISTS warns(at INTEGER NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, flat TEXT NOT NULL, old TEXT NOT NULL) STRICT; CREATE INDEX IF NOT EXISTS warns_flat ON warns(flat);');
@@ -109,6 +112,8 @@ export class Ranks {
   banned(name: string): boolean { const f = flat(name); return !DEFAULTS.has(f) && !!this.db.prepare('SELECT 1 FROM warns WHERE flat=? LIMIT 1').get(f); }
   /** 还没看到效果的警告：警告之后没再打过计分的对局，就返回当时的昵称 */
   warning(id: string): string | undefined { return (this.db.prepare(`SELECT name FROM warns w WHERE id=? AND ${TABLES.map((t) => `NOT EXISTS(SELECT 1 FROM ${t} WHERE id=w.id AND last>w.at)`).join(' AND ')} ORDER BY at DESC LIMIT 1`).get(id) as { name: string } | undefined)?.name; }
+  isDev(id: string): boolean { return !!this.db.prepare('SELECT 1 FROM devs WHERE id=?').get(id); }
+  setDev(id: string, on: boolean): void { this.db.prepare(on ? 'INSERT OR IGNORE INTO devs VALUES(?)' : 'DELETE FROM devs WHERE id=?').run(id); }
   /** 两个榜一起隐藏或恢复，返回改了几条 */
   hide(id: string, on: boolean): number { return TABLES.reduce((n, t) => n + Number(this.db.prepare(`UPDATE ${t} SET hidden=? WHERE id=?`).run(on ? 1 : 0, id).changes), 0); }
 }

@@ -23,6 +23,7 @@ const GZIP = new Set(['.html', '.js', '.css', '.glb', '.hdr', '.ttf', '.svg', '.
 let draining = false; const ranks = openRanks();
 /** 昵称有没有被管理员判过违规、这个人有没有被警告。数据库出错时放行，不影响打比赛 */
 const banned = (name: string): boolean => { try { return ranks?.banned(name) ?? false; } catch (e) { console.error('昵称检查失败', e); return false; } };
+const isDev = (id: string): boolean => { try { return !!id && (ranks?.isDev(id) ?? false); } catch { return false; } };
 const warned = (id: string): boolean => { try { return !!id && (ranks?.warns(id) ?? 0) > 0; } catch { return false; } };
 
 const server = http.createServer((req, res) => {
@@ -32,7 +33,7 @@ const server = http.createServer((req, res) => {
   if (path === '/healthz') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ok: true, rooms: rooms.size, draining })); return; }
   if (path === '/stats') { seen(new URL(req.url ?? '/', 'http://x').searchParams.get('id') ?? '', ipKey(clientIp(req))); res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(stats())); return; }
   if (path === '/leaderboard') {
-    const key = cleanKey(req.headers['x-player']); let b: string; try { if (!ranks) throw new Error('off'); b = JSON.stringify({ ...ranks.of(new URL(req.url ?? '/', 'http://x').searchParams.get('aim') !== '0').board(key), warn: ranks.warning(idOf(key)) }); } catch (e) { if (ranks) console.error('排行榜读取失败', e); res.writeHead(503, { 'cache-control': 'no-store' }).end(); return; }
+    const key = cleanKey(req.headers['x-player']); let b: string; try { if (!ranks) throw new Error('off'); b = JSON.stringify({ ...ranks.of(new URL(req.url ?? '/', 'http://x').searchParams.get('aim') !== '0').board(key), warn: ranks.warning(idOf(key)), id: idOf(key) || undefined }); } catch (e) { if (ranks) console.error('排行榜读取失败', e); res.writeHead(503, { 'cache-control': 'no-store' }).end(); return; }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'x-player' }).end(b); return;
   }
   let file = normalize(join(DIST, path));
@@ -77,7 +78,7 @@ function cleanConfig(c: Partial<MatchConfig> | undefined): MatchConfig {
 }
 function seat(c: Client, r: Room, team: 0 | 1, name: string, load: object): void {
   const old = r.players[team]; if (old && old !== c) { old.room = null; old.ws.close(4001, 'replaced'); }
-  r.players[team] = c; if (r.match.phase === 'prep') { r.rank.id[team] = c.id; r.rank.ip[team] = c.ip; } c.room = r; c.team = team; r.emptySince = 0; r.match.join(team, name, load); send(c, { k: 'joined', code: r.code, team, token: r.tokens[team], lan: c.local ? lanUrls() : undefined, quick: r.quick > 0 || undefined });
+  r.players[team] = c; if (r.match.phase === 'prep') { r.rank.id[team] = c.id; r.rank.ip[team] = c.ip; } c.room = r; c.team = team; r.emptySince = 0; r.match.join(team, name, load); r.match.meta.players[team].dev = isDev(c.id) || undefined; send(c, { k: 'joined', code: r.code, team, token: r.tokens[team], lan: c.local ? lanUrls() : undefined, quick: r.quick > 0 || undefined });
 }
 function openRoom(cfg: MatchConfig, ip: string, quick = 0): Room {
   const token = () => randomBytes(9).toString('base64url'); const r: Room = { code: newCode(), match: new Match(cfg, randomInt(1 << 30)), players: [null, null], tokens: [token(), token()], spectators: new Set(), last: performance.now(), acc: 0, emptySince: 0, again: [false, false], ip, idleSince: Date.now(), quick, rank: { id: ['', ''], ip: ['', ''], prog: [false, false], done: false } }; rooms.set(r.code, r); return r;
@@ -117,7 +118,7 @@ function requeue(r: Room, why: string, timeout = false): void {
 
 function handle(c: Client, m: ClientMsg): void {
   const r = c.room;
-  if (m.k === 'create' || m.k === 'join' || m.k === 'queue') { if (r || queue.some((w) => w.c === c)) return; if (m.v !== PROTOCOL) return send(c, { k: 'err', m: '客户端版本不一致，请刷新页面' }); if (m.k !== 'create') c.id = idOf(cleanKey(m.key)); }
+  if (m.k === 'create' || m.k === 'join' || m.k === 'queue') { if (r || queue.some((w) => w.c === c)) return; if (m.v !== PROTOCOL) return send(c, { k: 'err', m: '客户端版本不一致，请刷新页面' }); c.id = idOf(cleanKey(m.key)); }
   switch (m.k) {
     case 'queue': {
       if (draining) return send(c, { k: 'err', m: '服务器正在更新，过几分钟再来匹配' }); let n = 0; for (const x of clients) if (x.ip === c.ip && x !== c && (x.room?.quick || queue.some((w) => w.c === x))) n++;
