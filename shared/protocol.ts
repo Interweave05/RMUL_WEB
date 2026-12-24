@@ -36,4 +36,4 @@ export interface Stats { online: number; playing: number; waiting: number }
 export const RANK = { need: 5, days: 30 };
 /** /leaderboard 返回的排行榜，?aim=0 是不使用自瞄的榜，不带参数是使用自瞄的榜。rank 为 0 表示还没上榜；prog 表示最近一局用了自己写的自瞄程序 */
 export interface BoardRow { rank: number; name: string; rating: number; games: number; wins: number; prog: boolean; me?: boolean }
-export interface Board { total: number; top: BoardRow[]; me: BoardRow | null }
+export interface Board { total: number; top: BoardRow[]; me: BoardRow | null; /** 查询者因为昵称违规被警告过，这里是那个昵称。换名字打过一局计分的就不再带 */ warn?: string }

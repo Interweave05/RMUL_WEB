@@ -9,6 +9,8 @@ export interface Entry extends Text { n: number; date: string; /** 其他语言�
 /** 当前语言的标题和内容 */
 export const entryText = (e: Entry): Text => (lang === 'zh' ? e : e[lang]);
 export const CHANGELOG: Entry[] = [
+  { n: 10, date: '2026-12-25', title: '请使用文明昵称', items: ['昵称违规的玩家会被警告，两个排行榜的成绩都会清空，换一个文明的昵称才能继续匹配。'],
+    en: { title: 'Please use respectful names', items: ['Players with offensive names get a warning and lose their record on both leaderboards. They need a respectful name to keep matching.'] } },
   { n: 9, date: '2026-12-24', title: '两个排行榜、快捷短语、英文界面', items: ['排行榜按用不用自瞄分成两个，分数各算各的。以前的成绩都在“使用自瞄”榜里，“不使用自瞄”榜从零开始。', '联机时，开赛前和结束后可以发 GLHF、GG 之类的短语。比赛画面里按数字键，菜单里点按钮。', '界面支持英文，第一次来会按浏览器的语言显示，在主菜单右上角或“设置”里切换。'],
     en: { title: 'Two leaderboards, quick chat, English', items: ['The leaderboard is now split by auto-aim, each with its own rating. Past results are all on the “Auto-aim on” board. “Auto-aim off” starts from zero.', 'Online, you can send phrases like GLHF and GG before and after a match. Press a number key on the match screen, or click a button in the menus.', 'The interface is now available in English. It follows your browser language on your first visit. Switch at the top right of the main menu or in Settings.'] } },
   { n: 8, date: '2026-12-24', title: '装甲板判定修正', items: ['修好了点射打中却不计伤的问题：每次重新按下开火，第二发常常白打，手瞄点射最多会丢近三成伤害。', '角度太斜，或者贴得太近、枪口压不到装甲板时，画面会直接说明原因。按规则手册，弹丸垂直于板面的速度超过 12 m/s 才计伤。', '云台能多低头 2 度，贴近时更容易打到；对着小陀螺打，少量该算没算的命中也修好了。', '自瞄在对手斜对着你时不再舍不得开火。'],

@@ -23,7 +23,7 @@ export interface Snap { T: number; ph: Phase; left: number; t: number; seed: num
 
 interface Slot { info: PlayerInfo; load: Loadout; queue: Input[]; last: Input; ack: number; bot: Bot | null }
 
-const cleanName = (s: unknown) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14);
+export const cleanName = (s: unknown): string => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14);
 export const cleanLoad = (l: Partial<Loadout> | undefined): Loadout => ({
   muzzle: clamp(Number(l?.muzzle) || DEFAULT_LOADOUT.muzzle, 18, 25), heatGuard: l?.heatGuard !== false, powerGuard: l?.powerGuard !== false,
 });

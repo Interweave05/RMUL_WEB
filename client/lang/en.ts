@@ -53,6 +53,9 @@ export const EN: Record<string, string> = {
   '只算自瞄选“{0}”的在线匹配，中途退出算输。{1} 天没打会先从榜上隐藏。成绩跟着这个浏览器走，清除网站数据后要从头开始。': 'Only quick matches with auto-aim set to “{0}” count. Leaving early is a loss. You are hidden after {1} days without a match. Your record belongs to this browser, so clearing site data starts you over.',
   '“{0}”榜等级分 {1}（{2}）{3}': '“{0}” rating {1} ({2}){3}', '，再打 {0} 局就能上榜': ', {0} more {0|match|matches} to get listed',
 
+  '请使用文明礼貌的昵称进行游戏。如使用违规词汇，将被警告并清空你的排行榜成绩！': 'Please play under a respectful name. Offensive names get a warning, and your leaderboard record is wiped!',
+  '你的昵称“{0}”违规，已警告并清空你的排行榜成绩。换一个文明的昵称才能继续匹配。': 'Your name “{0}” breaks the rules. You have been warned and your leaderboard record was wiped. Pick a respectful name to keep matching.',
+
   // 整备
   '摩擦轮弹速': 'Muzzle speed', '打 100 发几乎不会超速。': 'Almost never over the limit in 100 shots.', '打 100 发，有 {0}% 的概率至少一发超过 25 m/s，发射机构会锁 15 秒。': 'In 100 shots there is a {0}% chance that at least one exceeds 25 m/s, which locks the launcher for 15 s.',
   '热量闭环': 'Heat control', '热量快到 80 时自动停火。关掉可以多打一发，代价是锁到热量归零': 'Stops firing just below 80 heat. Off gives you one extra shot, then locks until heat is zero', '功率闭环': 'Power control', '限制底盘在 120 W 内。关掉起步更猛，缓冲能量耗尽会断电 5 秒': 'Keeps the chassis within 120 W. Off accelerates harder, but an empty buffer cuts power for 5 s', '自瞄火控': 'Fire control', '自瞄时按住左键，只在能打中的瞬间击发': 'With auto-aim and left click held, fires only when the shot will land',
@@ -89,6 +92,7 @@ export const EN: Record<string, string> = {
   '有一方是旧版页面，这局不计分': 'One side has an outdated page, so this match is not rated', '两边是同一个浏览器，这局不计分': 'Both sides are the same browser, so this match is not rated', '两边在同一个网络，而且有一方一枪没开，这局不计分': 'Both sides share a network and one never fired, so this match is not rated', '服务器记录出错，这局没有计分': 'The server failed to save the result, so this match is not rated',
   '服务器正在更新，过几分钟再来匹配': 'The server is updating. Queue again in a few minutes', '服务器正在更新，过几分钟再开房间': 'The server is updating. Create a room in a few minutes', '服务器正在更新，过几分钟再来': 'The server is updating. Come back in a few minutes', '房间已解散': 'The room was closed', '没有及时准备，已退出匹配': 'You did not ready up in time and left the queue', '客户端版本不一致，请刷新页面': 'Your page is out of date. Refresh it',
   '你的网络里匹配的人太多了，过一会儿再试': 'Too many players are queueing from your network. Try again later', '服务器房间已满，过一会儿再试': 'The server is full. Try again later', '你的网络开的房间太多了，先用完已有的': 'Your network has too many open rooms. Use the existing ones first', '建房太频繁，过一会儿再试': 'You are creating rooms too fast. Try again later', '尝试次数太多，过一会儿再试': 'Too many attempts. Try again later',
+  '你的昵称违规，已警告并清空你的排行榜成绩。换一个文明的昵称再来匹配': 'Your name breaks the rules. You have been warned and your leaderboard record was wiped. Pick a respectful name and queue again', '这个昵称违规，换一个文明的昵称再来匹配': 'This name breaks the rules. Pick a respectful name and queue again',
   '没有找到这个房间，检查房间码': 'Room not found. Check the code', '观战人数已满': 'No more spectators can join', '对方离开了，继续找对手': 'Your opponent left. Looking for a new one', '对方没有准备，继续找对手': 'Your opponent did not ready up. Looking for a new one', '房间闲置太久，已解散': 'The room was idle for too long and was closed', '这个房间出了故障，请重新开一个': 'This room ran into an error. Create a new one',
 
   // 自瞄参数

@@ -74,17 +74,36 @@ npm ci && npm run build:public
 
 ## 管理排行榜
 
-排行榜有“使用自瞄”和“不使用自瞄”两个，`list` 会都列出来。名字不合适或确认作弊时，可以把人隐藏，两个榜同时生效，要等几秒。先列出编号，再隐藏：
+排行榜有“使用自瞄”和“不使用自瞄”两个，`list` 会都列出来。下面的命令服务器开着就能用，不用重启，几秒后生效。
+
+先列出两个榜的前 100 名和他们的编号：
 
 ```bash
 docker compose exec game node server/ranksadmin.ts list
 ```
 
+昵称违规时，警告并清空他的成绩：
+
 ```bash
-docker compose exec game node server/ranksadmin.ts hide 编号
+docker compose exec game node server/ranksadmin.ts clear 编号
 ```
 
-恢复用 `show`。不用 Docker 时，加上 `DATA_DIR=/var/lib/rmul-1v1` 用 `sudo` 直接运行 `node server/ranksadmin.ts`。
+- 他在两个榜上的成绩都会清零，不影响别人，对手以前赢到的分也不动。
+- 这个昵称不能再拿来匹配，谁用都不行，大小写、全角半角和空格不同也算同一个。加几个字换个写法就拦不住了，发现后再清一次。
+- 他点匹配时会看到警告，换了昵称才能继续；“排行”页也会提示。
+- “编号”也可以直接写昵称。重名时会列出编号让你选。
+
+其他命令把 `clear 编号` 换掉就行：
+
+| 命令 | 作用 |
+| --- | --- |
+| `find 文字` | 找昵称里带这几个字的人，没上榜的也找得到 |
+| `undo 编号` | 清错了，撤销最近一次警告，成绩还给他。清空后又打过的榜保留新成绩 |
+| `warns` | 看警告记录 |
+| `hide 编号` | 只从榜上隐藏，不清成绩，比如确认作弊时 |
+| `show 编号` | 恢复显示 |
+
+不用 Docker 时，加上 `DATA_DIR=/var/lib/rmul-1v1` 用 `sudo` 直接运行 `node server/ranksadmin.ts`。
 
 ## 出问题时
 

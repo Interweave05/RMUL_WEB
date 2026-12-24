@@ -12,7 +12,7 @@ import { decodeInput, PROTOCOL, SAY_MAX, sayable, type ClientMsg, type ServerMsg
 import { TICK } from '../shared/spec.ts';
 import type { Loadout } from '../shared/robot.ts';
 import { cleanVision } from '../shared/vision.ts';
-import { cleanKey, idOf, openRanks, type Rated, type Side } from './ranks.ts';
+import { cleanKey, idOf, MASK, openRanks, type Rated, type Side } from './ranks.ts';
 import { clientIp, CONFIG, ipKey, isLocal, Limiter, originOk, viaProxy } from './guard.ts';
 
 const argPort = process.argv.indexOf('--port');
@@ -21,6 +21,9 @@ const DIST = resolve(import.meta.dirname, '../dist');
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
 const GZIP = new Set(['.html', '.js', '.css', '.glb', '.hdr', '.ttf', '.svg', '.json', '.txt']);
 let draining = false; const ranks = openRanks();
+/** 昵称有没有被管理员判过违规、这个人有没有被警告。数据库出错时放行，不影响打比赛 */
+const banned = (name: string): boolean => { try { return ranks?.banned(name) ?? false; } catch (e) { console.error('昵称检查失败', e); return false; } };
+const warned = (id: string): boolean => { try { return !!id && (ranks?.warns(id) ?? 0) > 0; } catch { return false; } };
 
 const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }).end(); return; }
@@ -29,7 +32,7 @@ const server = http.createServer((req, res) => {
   if (path === '/healthz') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ok: true, rooms: rooms.size, draining })); return; }
   if (path === '/stats') { seen(new URL(req.url ?? '/', 'http://x').searchParams.get('id') ?? '', ipKey(clientIp(req))); res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(stats())); return; }
   if (path === '/leaderboard') {
-    const key = cleanKey(req.headers['x-player']); let b: string; try { if (!ranks) throw new Error('off'); b = JSON.stringify(ranks.of(new URL(req.url ?? '/', 'http://x').searchParams.get('aim') !== '0').board(key)); } catch (e) { if (ranks) console.error('排行榜读取失败', e); res.writeHead(503, { 'cache-control': 'no-store' }).end(); return; }
+    const key = cleanKey(req.headers['x-player']); let b: string; try { if (!ranks) throw new Error('off'); b = JSON.stringify({ ...ranks.of(new URL(req.url ?? '/', 'http://x').searchParams.get('aim') !== '0').board(key), warn: ranks.warning(idOf(key)) }); } catch (e) { if (ranks) console.error('排行榜读取失败', e); res.writeHead(503, { 'cache-control': 'no-store' }).end(); return; }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'x-player' }).end(b); return;
   }
   let file = normalize(join(DIST, path));
@@ -118,7 +121,8 @@ function handle(c: Client, m: ClientMsg): void {
   switch (m.k) {
     case 'queue': {
       if (draining) return send(c, { k: 'err', m: '服务器正在更新，过几分钟再来匹配' }); let n = 0; for (const x of clients) if (x.ip === c.ip && x !== c && (x.room?.quick || queue.some((w) => w.c === x))) n++;
-      if (n >= CONFIG.roomsPerIp * 2) return send(c, { k: 'err', m: '你的网络里匹配的人太多了，过一会儿再试' }); c.name = String(m.name ?? '').slice(0, 40); queue.push({ c, load: m.load, aim: m.aim !== false }); pair(); tellQueue(); return;
+      if (n >= CONFIG.roomsPerIp * 2) return send(c, { k: 'err', m: '你的网络里匹配的人太多了，过一会儿再试' }); c.name = String(m.name ?? '').slice(0, 40);
+      if (banned(c.name)) return send(c, { k: 'err', m: warned(c.id) ? '你的昵称违规，已警告并清空你的排行榜成绩。换一个文明的昵称再来匹配' : '这个昵称违规，换一个文明的昵称再来匹配' }); queue.push({ c, load: m.load, aim: m.aim !== false }); pair(); tellQueue(); return;
     }
     case 'create': {
       if (draining) return send(c, { k: 'err', m: '服务器正在更新，过几分钟再开房间' });
@@ -152,10 +156,10 @@ function handle(c: Client, m: ClientMsg): void {
 }
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
-const clients = new Set<Client>(); let warned = false;
+const clients = new Set<Client>(); let proxyTold = false;
 server.on('upgrade', (req, socket, head) => {
   const deny = (status: string) => { socket.on('error', () => {}); socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
-  if (!warned && CONFIG.trustProxy === 0 && viaProxy(req)) { warned = true; console.warn('检测到反向代理，但没有设置 TRUST_PROXY=1：所有玩家会被当成同一个来源限流。'); }
+  if (!proxyTold && CONFIG.trustProxy === 0 && viaProxy(req)) { proxyTold = true; console.warn('检测到反向代理，但没有设置 TRUST_PROXY=1：所有玩家会被当成同一个来源限流。'); }
   if ((req.url ?? '').split('?')[0] !== '/ws') return deny('404 Not Found'); if (!originOk(req)) return deny('403 Forbidden');
   const ip = ipKey(clientIp(req)); let n = 0; for (const c of clients) if (c.ip === ip) n++; if (n >= CONFIG.connPerIp) return deny('429 Too Many Requests');
   wss.handleUpgrade(req, socket, head, (ws) => accept(ws, req, ip));
@@ -188,7 +192,7 @@ function score(r: Room): void {
   const k = r.rank, f = r.match.meta.final; if (!r.quick || !f || k.done || !ranks) return; k.done = true; if (!r.players[0] && !r.players[1]) return; let res: Rated;
   const idle = [0, 1].some((i) => r.match.meta.results.every((q) => q.shots[i] === 0));
   if (idle && k.ip[0] === k.ip[1]) res = { why: '两边在同一个网络，而且有一方一枪没开，这局不计分' };
-  else try { res = ranks.of(r.match.cfg.aimAssist).record([0, 1].map((i) => ({ id: k.id[i], name: r.match.meta.players[i].name, prog: k.prog[i] })) as [Side, Side], f.winner); } catch (e) { console.error('计分失败', e); res = { why: '服务器记录出错，这局没有计分' }; }
+  else try { res = ranks.of(r.match.cfg.aimAssist).record([0, 1].map((i) => ({ id: k.id[i], name: banned(r.match.meta.players[i].name) ? MASK : r.match.meta.players[i].name, prog: k.prog[i] })) as [Side, Side], f.winner); } catch (e) { console.error('计分失败', e); res = { why: '服务器记录出错，这局没有计分' }; }
   for (const c of r.players) send(c, { k: 'rated', ...res });
 }
 /** 60Hz 主循环，每次补足 120Hz 物理步，随后广播快照 */

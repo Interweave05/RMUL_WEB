@@ -77,12 +77,12 @@ export class Menu {
   private progLink(swap: (e: HTMLElement[]) => void, back: () => void): HTMLElement {
     const p = this.s.prog; return button(p.use === 'builtin' ? t('用自己写的自瞄') : t('自己写的自瞄：{0}', describeProg(p)), 'link tunes', () => swap(progPanel(this.h.program, (c) => { this.s.prog = { ...this.s.prog, ...c }; this.save(); }, back)));
   }
-  private nameRow(): HTMLElement { const i = el('input', 'text'); i.maxLength = 14; i.placeholder = t('操作手名字'); i.value = this.s.name; i.setAttribute('aria-label', t('操作手名字')); i.oninput = () => { this.s.name = i.value; saveSettings(this.s); }; return el('div', 'row', el('span', 'lab', t('名字')), i); }
+  private nameRow(): HTMLElement[] { const i = el('input', 'text'); i.maxLength = 14; i.placeholder = t('操作手名字'); i.value = this.s.name; i.setAttribute('aria-label', t('操作手名字')); i.oninput = () => { this.s.name = i.value; saveSettings(this.s); }; return [el('div', 'row', el('span', 'lab', t('名字')), i), el('p', 'note rule', t('请使用文明礼貌的昵称进行游戏。如使用违规词汇，将被警告并清空你的排行榜成绩！'))]; }
   private net(): HTMLElement[] {
     if (this.room) return this.room.queued ? this.queueView(this.room) : this.roomView(this.room);
     const code = el('input', 'text code'); code.maxLength = 4; code.placeholder = t('房间码'); code.autocapitalize = 'characters'; code.setAttribute('aria-label', t('房间码')); code.oninput = () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); }; const go = () => (code.value.length === 4 ? this.h.join(code.value) : this.fail(t('房间码是 4 位字母或数字'))); code.onkeydown = (e) => { if (e.key === 'Enter') go(); };
     const s = this.s, about = el('p', 'note'), upd = () => { about.textContent = t('只会匹配到同样选了“{0}”的人。{1}固定为单局、2027 规则，计入“{2}”榜。', s.quickAim ? t('使用') : t('不使用'), s.quickAim ? '' : t('双方都不能用自瞄，自己写的也不行。'), side(s.quickAim)); }; upd();
-    return [this.nameRow(), seg(t('自瞄'), [[1, t('使用')], [0, t('不使用')]], +s.quickAim, (v) => { s.quickAim = v === 1; this.save(); upd(); }), button(t('在线匹配'), 'go', () => this.h.queue()), about, ...(this.s.prog.use === 'builtin' ? [] : [el('p', 'note', t('现在用自己写的自瞄（{0}）。要换回自带的，去“整备”里改。', describeProg(this.s.prog)))]), el('div', 'or', t('和朋友打')), el('div', 'join', code, button(t('加入房间'), 'sec', go)), button(t('创建房间'), 'sec wide', () => this.body.replaceChildren(...this.newRoom()))];
+    return [...this.nameRow(), seg(t('自瞄'), [[1, t('使用')], [0, t('不使用')]], +s.quickAim, (v) => { s.quickAim = v === 1; this.save(); upd(); }), button(t('在线匹配'), 'go', () => this.h.queue()), about, ...(this.s.prog.use === 'builtin' ? [] : [el('p', 'note', t('现在用自己写的自瞄（{0}）。要换回自带的，去“整备”里改。', describeProg(this.s.prog)))]), el('div', 'or', t('和朋友打')), el('div', 'join', code, button(t('加入房间'), 'sec', go)), button(t('创建房间'), 'sec wide', () => this.body.replaceChildren(...this.newRoom()))];
   }
   private rank(): HTMLElement[] {
     this.rankAim ??= this.s.quickAim; const box = el('div', 'board'); let n = 0;
@@ -93,6 +93,7 @@ export class Menu {
     if (!b) return [el('p', 'note', t('读取不到排行榜，可能是服务器没有启用，或者网络断了。')), button(t('重新读取'), 'sec', load)];
     const line = (q: BoardRow) => { const name = el('div', '', el('span', '', q.name)); if (q.prog) { const tag = el('i', '', t('自接自瞄')); tag.dataset.tip = t('这位玩家用的是自己接入的自瞄算法，不是游戏自带的'); name.append(tag); } return el('tr', q.me ? 'me' : '', el('td', '', q.rank ? String(q.rank) : '—'), el('td', '', name), el('td', '', String(q.rating)), el('td', '', String(q.games)), el('td', '', `${Math.round((q.wins / q.games) * 100)}%`)); };
     const out: HTMLElement[] = [], left = RANK.need - (b.me?.games ?? 0);
+    if (b.warn) out.push(el('p', 'note bad', t('你的昵称“{0}”违规，已警告并清空你的排行榜成绩。换一个文明的昵称才能继续匹配。', b.warn)));
     if (b.me && !b.me.rank) out.push(el('p', 'note', left > 0 ? t('你现在 {0} 分，再打 {1} 局在线匹配就能上榜。', b.me.rating, left) : t('你现在 {0} 分，暂时没有显示在榜上。', b.me.rating))); else if (!b.me) out.push(el('p', 'note', t('你还没有计分的对局，打满 {0} 局在线匹配就能上榜。', RANK.need)));
     if (b.top.length) { const body = el('tbody', '', ...b.top.map(line)); if (b.me?.rank && b.me.rank > b.top.length) body.append(line(b.me)); out.push(el('table', '', el('thead', '', el('tr', '', ...['', t('名字'), t('等级分'), t('局数'), t('胜率')].map((t) => el('th', '', t)))), body)); } else out.push(el('p', 'empty', t('还没有人上榜')));
     if (b.top.some((q) => q.prog)) out.push(el('p', 'note', t('标“自接自瞄”的玩家，最近一局用的是自己接入的自瞄算法，不是游戏自带的。'))); // 手机上没有悬停，这里也写一遍

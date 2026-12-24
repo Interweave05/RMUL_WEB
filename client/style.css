@@ -58,3 +58,4 @@ button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;bo
 .saybar{position:absolute;left:50%;bottom:15vh;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;width:max-content;max-width:92vw;background:rgba(12,13,15,.78);padding:7px 16px;font-weight:600;pointer-events:none!important}.saybar kbd{font:600 15px/1.5 var(--txt);color:var(--tape);margin-right:6px}
 /* 英文：标题用窄体，标签列放宽 */
 :root:lang(en){--disp:'League Gothic','Barlow Semi Condensed',Impact,sans-serif}:root:lang(en) .row{grid-template-columns:88px 1fr}:root:lang(en) .sl{grid-template-columns:88px 1fr 76px}:root:lang(en) .pw{grid-template-columns:42px 1fr 50px}:root:lang(en) .tune{left:7.6em}
+.note.rule{margin:-4px 0 0 88px;color:var(--tape);font-size:13px;line-height:1.45}:root:lang(en) .note.rule{margin-left:98px}
