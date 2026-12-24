@@ -8,6 +8,8 @@ import { saveSettings, SENS_MAX, SENS_MIN, turnCm, type Settings } from './setti
 import { aimPanel, describeVision } from './aimpanel.ts';
 
 export interface MenuHooks { startBot(): void; startTrain(): void; trainChanged(): void; queue(): void; rawInput(): boolean; create(): void; join(code: string): void; apply(): void; leaveRoom(): void; ready(on: boolean): void; loadChanged(): void }
+/** 改过代码后架站给别人玩，按 AGPL 要把这里换成自己公开源码的地址 */
+const SOURCE = 'https://github.com/KevinXu07/rmul-1v1';
 type Tab = 'bot' | 'net' | 'train' | 'load' | 'set' | 'thanks';
 /** 带说明的单选列表：难度和靶车动作共用 */
 function choices<T extends string>(label: string, all: Record<T, { name: string; desc: string }>, value: T, on: (v: T) => void): HTMLElement {
@@ -99,12 +101,13 @@ export class Menu {
   private thanks(): HTMLElement[] {
     const link = (t: string, href: string) => { const a = el('a', '', t); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }, item = (t: string, ...p: (Node | string)[]) => el('div', 'credit', el('b', '', t), el('p', '', ...p));
     return [
+      item('源代码', '本游戏按 ', link('AGPL-3.0', `${SOURCE}/blob/main/LICENSE`), ' 许可证开源，', link('在 GitHub 上查看源码', SOURCE), '。'),
       item('机器人模型', '外形来自广东工业大学 DynamicX 战队的开源项目 ', link('rm_description', 'https://github.com/rm-controls/rm_description'), '，作者 Qiayuan Liao，BSD 3-Clause 许可证。装甲板、枪管、灯条和全部材质是本游戏另做的。'),
       item('画面', link('three.js', 'https://github.com/mrdoob/three.js'), '、', link('postprocessing', 'https://github.com/pmndrs/postprocessing'), '、', link('n8ao', 'https://github.com/N8python/n8ao')),
       item('字体', '站酷庆科黄油体、League Gothic、Barlow Semi Condensed'),
       item('规则', '数值来自 RoboMaster 高校联盟赛比赛规则手册。'),
       el('p', 'note', '这是玩家自制的非官方游戏，和大疆、RoboMaster 组委会无关。以上作者和团队没有参与本游戏，也没有为它背书。'),
-      link('查看许可证全文', '/licenses.txt'),
+      link('查看第三方许可证全文', '/licenses.txt'),
     ];
   }
   settings(): HTMLElement[] {

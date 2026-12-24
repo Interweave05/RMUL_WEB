@@ -9,7 +9,12 @@
 ## 用 Docker（推荐）
 
 1. 把域名解析到服务器，放行 80 和 443 端口。
-2. 把代码放到服务器上。仓库是私有的，可以在仓库 Settings → Deploy keys 里加一把只读密钥再克隆。
+2. 把代码放到服务器上：
+
+   ```bash
+   git clone https://github.com/KevinXu07/rmul-1v1.git && cd rmul-1v1
+   ```
+
 3. 填写域名：
 
    ```bash

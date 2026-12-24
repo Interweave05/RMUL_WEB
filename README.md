@@ -142,7 +142,7 @@ node tools/bench_aim.ts
 
 Copyright (C) 2026 KevinXu07
 
-除下面列出的第三方内容外，本项目的代码、赛场模型、贴图和音效按 [GNU AGPL v3.0](LICENSE) 发布。可以使用、修改和商用，条件是分发时附上源码并沿用同一许可证。改过之后架成网站给别人玩，也要向玩家提供修改后的源码。
+除下面列出的第三方内容外，本项目的代码、赛场模型、贴图和音效按 [GNU AGPL v3.0](LICENSE) 发布。可以使用、修改和商用，条件是分发时附上源码并沿用同一许可证。改过之后架成网站给别人玩，也要向玩家提供修改后的源码：把 `client/ui/menu.ts` 里的 `SOURCE` 换成你自己公开的仓库地址，“致谢”里的链接会跟着变。
 
 - 机器人模型（`public/assets/robot*`、`tools/source/meshes.npz`）里来自 [rm_description](https://github.com/rm-controls/rm_description) 的网格是 BSD 3-Clause，Copyright (c) 2021 Qiayuan Liao，要保留原版权声明。本项目另加的部件和材质按 AGPL v3.0。
 - 渲染库和字体按各自的许可证，见 [THIRD_PARTY.md](THIRD_PARTY.md)。

@@ -14,7 +14,7 @@ const ITEMS: [name: string, url: string, use: string, file: string][] = [
 ];
 const bar = '='.repeat(72);
 export const licensesText = (): string => [
-  '步兵对抗赛 1V1：第三方内容与许可证\n\n以下作者和团队没有参与本游戏，也没有为它背书。',
+  '步兵对抗赛 1V1：第三方内容与许可证\n\n本游戏自己的部分按 GNU AGPL v3.0 发布，源码和许可证在 https://github.com/KevinXu07/rmul-1v1\n\n以下作者和团队没有参与本游戏，也没有为它背书。',
   ...ITEMS.map(([name, url, use, file]) => `${bar}\n${name}\n${url}\n用途：${use}\n${bar}\n\n${readFileSync(resolve(ROOT, file), 'utf8').replace(/\r\n/g, '\n').trim()}`),
 ].join('\n\n') + '\n';
 
