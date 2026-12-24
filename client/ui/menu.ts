@@ -84,10 +84,11 @@ export class Menu {
   }
   private boardView(b: Board | null): HTMLElement[] {
     if (!b) return [el('p', 'note', '读取不到排行榜，可能是服务器没有启用，或者网络断了。'), button('重新读取', 'sec', () => this.show('rank'))];
-    const line = (q: BoardRow) => { const name = el('div', '', el('span', '', q.name)); if (q.prog) { const t = el('i', '', '自写'); t.title = '最近一局用了自己写的自瞄程序'; name.append(t); } return el('tr', q.me ? 'me' : '', el('td', '', q.rank ? String(q.rank) : '—'), el('td', '', name), el('td', '', String(q.rating)), el('td', '', String(q.games)), el('td', '', `${Math.round((q.wins / q.games) * 100)}%`)); };
+    const line = (q: BoardRow) => { const name = el('div', '', el('span', '', q.name)); if (q.prog) { const t = el('i', '', '自接自瞄'); t.dataset.tip = '这位玩家用的是自己接入的自瞄算法，不是游戏自带的'; name.append(t); } return el('tr', q.me ? 'me' : '', el('td', '', q.rank ? String(q.rank) : '—'), el('td', '', name), el('td', '', String(q.rating)), el('td', '', String(q.games)), el('td', '', `${Math.round((q.wins / q.games) * 100)}%`)); };
     const out: HTMLElement[] = [], left = RANK.need - (b.me?.games ?? 0);
     if (b.me && !b.me.rank) out.push(el('p', 'note', left > 0 ? `你现在 ${b.me.rating} 分，再打 ${left} 局在线匹配就能上榜。` : `你现在 ${b.me.rating} 分，暂时没有显示在榜上。`)); else if (!b.me) out.push(el('p', 'note', `你还没有计分的对局，打满 ${RANK.need} 局在线匹配就能上榜。`));
     if (b.top.length) { const body = el('tbody', '', ...b.top.map(line)); if (b.me?.rank && b.me.rank > b.top.length) body.append(line(b.me)); out.push(el('table', '', el('thead', '', el('tr', '', ...['', '名字', '等级分', '局数', '胜率'].map((t) => el('th', '', t)))), body)); } else out.push(el('p', 'empty', '还没有人上榜'));
+    if (b.top.some((q) => q.prog)) out.push(el('p', 'note', '标“自接自瞄”的玩家，最近一局用的是自己接入的自瞄算法，不是游戏自带的。')); // 手机上没有悬停，这里也写一遍
     out.push(el('p', 'note', `只算在线匹配，中途退出算输。${RANK.days} 天没打会先从榜上隐藏。成绩跟着这个浏览器走，清除网站数据后要从头开始。`)); return out;
   }
   private newRoom(): HTMLElement[] { return [el('div', 'subhead', el('b', '', '创建房间'), button('返回', 'link', () => this.show('net'))), ...this.cfgRows(), button('创建房间', 'go', () => this.h.create())]; }

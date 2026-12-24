@@ -36,6 +36,6 @@ export function progPanel(p: Program, set: (c: Partial<ProgConfig>) => void, bac
   return [
     el('div', 'subhead', el('b', '', '自己写的自瞄'), button('返回', 'link', () => { p.onChange = () => {}; back(); })),
     seg<ProgConfig['use']>('来源', [['builtin', '自带'], ['script', '网页脚本'], ['local', '本地程序']], p.cfg.use, (v) => { set({ use: v }); p.start(); fill(); }), body,
-    el('p', 'note', '代码只在你的电脑上运行，不会上传。程序拿到的识别结果和自带自瞄一样，也有误差和延迟。用了自己的程序，排行榜上会标“自写”。'), guide,
+    el('p', 'note', '代码只在你的电脑上运行，不会上传。程序拿到的识别结果和自带自瞄一样，也有误差和延迟。用了自己的程序，排行榜上会标“自接自瞄”。'), guide,
   ];
 }
