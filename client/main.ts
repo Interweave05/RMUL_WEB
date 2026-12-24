@@ -25,7 +25,7 @@ import { clearLine } from '../shared/field.ts';
 import { NO_INPUT, type Pose, type Robot } from '../shared/robot.ts';
 import type { Meta, Phase } from '../shared/match.ts';
 import { RULESETS } from '../shared/rules.ts';
-import { sayable, SAYS } from '../shared/protocol.ts';
+import { sayable } from '../shared/protocol.ts';
 import { DRILLS, type Drill } from '../shared/training.ts';
 import type { GameEvent } from '../shared/world.ts';
 import { ARMOR_Z, ELEV_MIN, EYE, PIVOT_Z } from '../shared/spec.ts';
@@ -84,7 +84,7 @@ function online(opt: { cfg: typeof S.cfg } | { code: string } | { queue: true; a
     setUrl(r.code); menu.refreshRoom(); if (r.quick && !document.hidden) r.ready(true); if (r.team < 0) hud.feed(t('座位已满，进入观战'));
   };
   r.onSay = (by, i) => {
-    const mine = by === r.team, name = mine ? t('你') : r.meta?.players[by].name ?? ''; chat.add(name, by, i); if (!mine) audio.chat(); if (!hud.root.hidden && !chat.shown) hud.feed(t('{0}：{1}', name, tr(SAYS[i])));
+    const mine = by === r.team, name = mine ? t('你') : r.meta?.players[by].name ?? ''; chat.add(name, by, i); audio.chat(mine);
   };
   r.onQueued = (back) => { if (r === session) { session = null; seeking = r; quit(); menu.setRoom(r, back); } else menu.refreshRoom(); };
   r.onError = (m) => {
@@ -230,7 +230,7 @@ async function boot(): Promise<void> {
   await Promise.all([document.fonts.load("40px 'League Gothic'", '0123'), document.fonts.load("40px 'ZCOOL QingKe HuangYou'", '步兵对抗赛红蓝方自检中准备')]).catch(() => {});
   stage = new Stage(canvas); stage.quality = S.quality; await stage.load((p) => { loadBar.style.width = `${p * 100}%`; }); applySettings();
   stage.fx.hooks = { impact: (p, n, sp, kind) => { if (kind !== 'robot') { if (sp > 6) stage.fx.sparks(p, n, sp > 14 ? 5 : 2, sp * 0.12, 0.9); audio.tick(p, sp); } } };
-  hud.root.hidden = true; ui.append(hud.root, menu.root, keys, click, specbar, chat.bar, chip, fps); startDemo(); watchStats((q) => menu.setStats(q), () => !!seeking || !!session?.remote);
+  hud.root.hidden = true; ui.append(hud.root, menu.root, keys, click, specbar, chat.bar, chip, fps, chat.shouts); startDemo(); watchStats((q) => menu.setStats(q), () => !!seeking || !!session?.remote);
   setInterval(() => { menu.tick(); chip.hidden = !seeking || menu.onNet; chip.classList.toggle('beside', session instanceof TrainSession); if (seeking) chip.textContent = t('匹配中 {0}', seeking.waited); }, 250); loading.classList.add('out'); setTimeout(() => loading.remove(), 600); last = performance.now(); requestAnimationFrame(loop);
   const room = query.get('room'); if (room) { menu.show('net'); const i = menu.root.querySelector<HTMLInputElement>('.code'); if (i) i.value = room.toUpperCase().slice(0, 4); if (/^[A-Z0-9]{4}$/i.test(room)) { online({ code: room.toUpperCase() }); } }
   document.fonts.ready.then(() => stage.arena.board.refresh()).catch(() => {});

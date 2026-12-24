@@ -9,6 +9,8 @@ export interface Entry extends Text { n: number; date: string; /** 其他语言�
 /** 当前语言的标题和内容 */
 export const entryText = (e: Entry): Text => (lang === 'zh' ? e : e[lang]);
 export const CHANGELOG: Entry[] = [
+  { n: 12, date: '2026-12-25', title: '快捷短语更显眼', items: ['发出的短语会变成大字横幅，红方从左边、蓝方从右边砸进来，还有音效。', '比赛画面里的发送栏放大了，数字键更好认，刚发的那句会高亮。'],
+    en: { title: 'Bolder quick chat', items: ['Phrases now slam in as big banners with sound, Red from the left and Blue from the right.', 'The chat bar on the match screen is larger with clearer number keys, and the phrase you just sent lights up.'] } },
   { n: 11, date: '2026-12-25', title: '开发者标记', items: ['名字后面带“开发者”的是本站开发者，这个标记只能由服务器添加，改昵称冒充不了。', '“排行”页最下面能看到自己的编号，联系管理员时报这个。'],
     en: { title: 'Developer badge', items: ['“Developer” after a name marks a developer of this site. Only the server can add it, so nobody gets it by changing their name.', 'Your ID is at the bottom of the Ranks page. Mention it when you contact an admin.'] } },
   { n: 10, date: '2026-12-25', title: '请使用文明昵称', items: ['昵称违规的玩家会被警告，两个排行榜的成绩都会清空，换一个文明的昵称才能继续匹配。'],

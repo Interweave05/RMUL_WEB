@@ -3,7 +3,7 @@ export const EN: Record<string, string> = {
   // 通用
   '步兵对抗赛 1V1': 'Infantry 1v1', '步兵对抗赛': 'Infantry 1v1', '正在布置场地': 'Setting up the arena', '启动失败：{0}': 'Failed to start: {0}',
   '这个浏览器没有开启 WebGL2，换用新版 Chrome、Edge 或 Safari 试试': 'WebGL2 is not available in this browser. Try a recent Chrome, Edge or Safari',
-  '，': ', ', '、': ', ', '。': '.', '{0}。': '{0}.', '{0}：{1}': '{0}: {1}', '{0}数值': '{0} value', '{0} 秒': '{0} s', '{0} 米': '{0} m',
+  '，': ', ', '、': ', ', '。': '.', '{0}。': '{0}.', '{0}数值': '{0} value', '{0} 秒': '{0} s', '{0} 米': '{0} m',
   '红方': 'Red', '蓝方': 'Blue', '你': 'You', '对方': 'Opponent', '操作手': 'Operator', '靶车': 'Target', '等待对手': 'Waiting for opponent',
   '返回': 'Back', '继续': 'Resume', '准备': 'Ready', '取消': 'Cancel', '菜单': 'Menu', '语言': 'Language',
 
@@ -43,7 +43,7 @@ export const EN: Record<string, string> = {
   '取消准备': 'Not ready', '坐下来打': 'Take a seat', '座位已满，正在观战': 'Both seats are taken. You are spectating', '座位已满，进入观战': 'Both seats are taken. Spectating', '离开房间': 'Leave room',
   '这个座位在别处重新连接了': 'This seat was reconnected from somewhere else', '连接中断，正在重连。比赛中按异常离线每秒扣 5% 血量': 'Connection lost, reconnecting. In a match you lose 5% HP per second while offline', '与服务器的连接已断开': 'Disconnected from the server',
   '连不上联机服务。用 npm start 启动游戏后再试': "Can't reach the game server. If you host it yourself, start it with npm start", '已重新连接': 'Reconnected',
-  '快捷短语': 'Quick chat', 'GLHF': 'GLHF', '你好': 'Hi', '我准备好了': "I'm ready", '等我一下': 'One moment', 'GG': 'GG', '打得漂亮': 'Well played', '谢谢': 'Thanks', '再来一场？': 'Rematch?', '我先走了': 'Gotta go',
+  '快捷短语': 'Quick chat', '按数字键发消息': 'Press a number to chat', 'GLHF': 'GLHF', '你好': 'Hi', '我准备好了': "I'm ready", '等我一下': 'One moment', 'GG': 'GG', '打得漂亮': 'Well played', '谢谢': 'Thanks', '再来一场？': 'Rematch?', '我先走了': 'Gotta go',
 
   // 排行榜
   '榜单': 'Board', '正在读取…': 'Loading…', '读取不到排行榜，可能是服务器没有启用，或者网络断了。': "Can't load the leaderboard. It may be disabled on this server, or you may be offline.", '重新读取': 'Try again',

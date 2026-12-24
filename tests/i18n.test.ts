@@ -43,7 +43,7 @@ for (const [id, l] of dicts) test(`${id} 词典：没有漏翻和多余的，占
 test('共用代码和服务器里带变量的句子都登记了模板', () => { const has = shown.filter((s) => /\{\d\}/.test(s.text)); assert.ok(has.length >= 3); assert.deepEqual(has.filter((s) => !TEMPLATES.includes(s.text)).map(at), []); });
 test('按语言取文字、填占位符、选单复数；不认识的原样显示', () => {
   assert.equal(t('{0} 米', 3), '3 米'); assert.equal(tr('大比分 2 : 1'), '大比分 2 : 1'); setLang('en'); assert.equal(t('{0} 米', 3), '3 m'); assert.equal(t('你离开的 {0} 天里更新了', 1), 'New in the 1 day you were away'); assert.equal(t('你离开的 {0} 天里更新了', 4), 'New in the 4 days you were away');
-  assert.equal(tr('大比分 2 : 1'), 'Score 2 : 1'); assert.equal(tr('大比分 1 : 1，平局'), 'Score 1 : 1, draw'); assert.equal(tr('比分相同，局均净胜剩余血量 12.5'), 'Tied score, 12.5 more HP left per round on average'); assert.equal(tr('没见过的话'), '没见过的话'); assert.equal(tr(''), ''); assert.equal(t('{0}：{1}', '$&', 'constructor'), '$&: constructor'); assert.equal(tr('constructor'), 'constructor');
+  assert.equal(tr('大比分 2 : 1'), 'Score 2 : 1'); assert.equal(tr('大比分 1 : 1，平局'), 'Score 1 : 1, draw'); assert.equal(tr('比分相同，局均净胜剩余血量 12.5'), 'Tied score, 12.5 more HP left per round on average'); assert.equal(tr('没见过的话'), '没见过的话'); assert.equal(tr(''), ''); assert.equal(t('{0} 对 {1}', '$&', 'constructor'), '$& vs constructor'); assert.equal(tr('constructor'), 'constructor');
 });
 test('选语言：网址、上次的选择、浏览器偏好依次来，都不认识就用英文', () => {
   assert.equal(pickLang('en', 'zh', ['zh-CN']), 'en'); assert.equal(pickLang('xx', 'zh', ['en']), 'zh'); assert.equal(pickLang(null, null, ['zh-TW', 'en']), 'zh'); assert.equal(pickLang(null, null, ['ja-JP', 'zh-CN']), 'zh'); assert.equal(pickLang(null, null, ['de-DE']), 'en'); assert.equal(pickLang('__proto__', 'toString', []), 'en');

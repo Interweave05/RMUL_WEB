@@ -27,7 +27,8 @@ export class Audio {
   tick(p: [number, number, number], s: number): void { const n = performance.now(); if (n - this.lastTick < 9) return; this.lastTick = n; this.burst(p, 1700 + Math.random() * 1600, 3, 0.028, Math.min(0.26, 0.02 + s * 0.012), 'bandpass', 0.25); }
   bump(p: [number, number, number], s: number): void { this.burst(p, 240, 0.8, 0.16, Math.min(0.8, s * 0.32), 'lowpass'); this.tone(p, 130, 60, 0.14, Math.min(0.5, s * 0.2)); }
   confirm(): void { this.tone(null, 1760, 1760, 0.045, 0.10, 'sine', 0); this.tone(null, 2640, 2640, 0.06, 0.07, 'sine', 0, 0.035); }
-  chat(): void { this.tone(null, 784, 784, 0.05, 0.07, 'sine', 0); this.tone(null, 1175, 1175, 0.08, 0.06, 'sine', 0, 0.05); }
+  /** 快捷短语的横幅砸进来：一声闷响加三个上行音，自己发的轻一点 */
+  chat(mine: boolean): void { const k = mine ? 0.55 : 1; this.burst(null, 520, 0.7, 0.16, 0.3 * k, 'lowpass', 0.25); this.tone(null, 170, 60, 0.18, 0.3 * k, 'sine', 0.2); [784, 1175, 1568].forEach((f, i) => this.tone(null, f, f, 0.1, 0.13 * k, 'triangle', 0.25, 0.05 + i * 0.065)); }
   beep(hi = false): void { this.tone(null, hi ? 1320 : 880, hi ? 1320 : 880, hi ? 0.5 : 0.13, 0.22, 'square', 0.35); }
   warn(): void { for (let i = 0; i < 3; i++) this.tone(null, 760, 520, 0.12, 0.16, 'sawtooth', 0.2, i * 0.15); }
   down(p: [number, number, number]): void { this.tone(p, 520, 38, 0.9, 0.5, 'sawtooth', 0.7); this.burst(p, 700, 0.6, 0.5, 0.5, 'lowpass', 0.7); }
