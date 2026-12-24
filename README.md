@@ -162,6 +162,7 @@ node tools/bench_aim.ts
 - `shared/`：规则、物理、自瞄、AI，浏览器和服务器共用，固定 120 Hz。
 - `server/`：静态文件和联机服务，服务器裁定命中，60 Hz 广播。
 - `client/`：画面、界面、声音、操作。改了自瞄接口的字段，要同步改 `public/aim/guide.html` 和两份示例。
+- `client/changelog.ts`：更新日志。改动玩家看得到时，在最上面加一条，回访的人会在主菜单看到。
 - `tools/blender/`：用 Blender 重新生成机器人和赛场。完整烘焙各需约 5 分钟，平时不用运行。烘焙完用 `tools/pack_textures.sh` 把贴图转成 WebP。
 
 ## 许可证

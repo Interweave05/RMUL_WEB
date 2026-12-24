@@ -13,9 +13,10 @@ import { Hud } from './ui/hud.ts';
 import { Menu, resultCard } from './ui/menu.ts';
 import { button, el } from './ui/dom.ts';
 import { TrainHud } from './ui/trainhud.ts';
-import { loadSettings, saveSettings, SENS_MAX, SENS_MIN } from './ui/settings.ts';
+import { cameBefore, loadSettings, saveSettings, SENS_MAX, SENS_MIN } from './ui/settings.ts';
 import { watchStats } from './presence.ts';
 import { ratedLine } from './ranks.ts';
+import { openNews } from './changelog.ts';
 import { openingInfo, Program } from './program.ts';
 import { scriptCode } from './ui/progpanel.ts';
 import { clearLine } from '../shared/field.ts';
@@ -28,7 +29,7 @@ import { ARMOR_Z, EYE, PIVOT_Z } from '../shared/spec.ts';
 import type { V3 } from '../shared/math.ts';
 
 const ui = document.getElementById('ui')!, canvas = document.getElementById('view') as HTMLCanvasElement; canvas.tabIndex = -1;
-const S = loadSettings(); const TEAM = ['红方', '蓝方'];
+const news = openNews(cameBefore()); const S = loadSettings(); const TEAM = ['红方', '蓝方'];
 const loadBar = el('i'); const loading = el('div', 'load', el('h1', '', '步兵对抗赛'), el('div', '', loadBar), el('p', '', '正在布置场地')); ui.append(loading);
 
 const audio = new Audio(), director = new Director(), hud = new Hud(), controls = new Controls(canvas, new Program(scriptCode)); let stage: Stage;
@@ -45,7 +46,7 @@ const keys = el('div', 'keys'); for (const [k, t] of [['W A S D', '平移'], ['�
 
 const program = controls.program; program.info = () => openingInfo(Math.max(0, session?.team ?? 0), S.prog.auto, S.load.muzzle, session && !demo && session.meta ? session.meta.cfg.vision : S.cfg.vision, session?.rules ?? RULESETS['2027']);
 const menu = new Menu(S, {
-  program,
+  program, news,
   startBot: () => { audio.start(); if (session?.remote) { setUrl(); menu.room = seeking; } begin(new LocalSession(S.cfg, { name: S.name || '你', load: S.load, team: S.side }, [S.level, S.level]), false); session!.ready(true); enterMatch(); },
   startTrain: () => {
     audio.start(); if (session?.remote) { setUrl(); menu.room = seeking; } const t = new TrainSession(S.cfg, S.train, { name: S.name || '你', load: S.load }, () => controls.aiming);

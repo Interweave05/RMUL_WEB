@@ -14,5 +14,7 @@ const D: Settings = { name: '', level: 'regional', side: 0, cfg: DEFAULT_CONFIG,
 export const CS_YAW = 0.022, SENS_MIN = 0.05, SENS_MAX = 20;
 /** 转一整圈鼠标要移动多少厘米 */
 export const turnCm = (sens: number, dpi = 800): number => (360 / (CS_YAW * sens * dpi)) * 2.54;
+/** 这个浏览器以前有没有来过 */
+export const cameBefore = (): boolean => { try { return localStorage.getItem(KEY) !== null; } catch { return false; } };
 export function loadSettings(): Settings { try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>; return { ...D, ...s, cfg: { ...D.cfg, ...s.cfg, vision: cleanVision(s.cfg?.vision) }, load: { ...D.load, ...s.load }, train: cleanTrain(s.train), prog: cleanProg(s.prog) }; } catch { return structuredClone(D); } }
 export const saveSettings = (s: Settings): void => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* 无痕模式下忽略 */ } };

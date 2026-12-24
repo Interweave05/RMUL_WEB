@@ -9,11 +9,12 @@ import { aimPanel, describeVision } from './aimpanel.ts';
 import { fetchBoard } from '../ranks.ts';
 import { describeProg, progPanel } from './progpanel.ts';
 import type { Program } from '../program.ts';
+import { CHANGELOG, dayText, type News } from '../changelog.ts';
 
-export interface MenuHooks { program: Program; startBot(): void; startTrain(): void; trainChanged(): void; queue(): void; rawInput(): boolean; create(): void; join(code: string): void; apply(): void; leaveRoom(): void; ready(on: boolean): void; loadChanged(): void }
+export interface MenuHooks { program: Program; news: News; startBot(): void; startTrain(): void; trainChanged(): void; queue(): void; rawInput(): boolean; create(): void; join(code: string): void; apply(): void; leaveRoom(): void; ready(on: boolean): void; loadChanged(): void }
 /** 改过代码后架站给别人玩，按 AGPL 要把这里换成自己公开源码的地址 */
 const SOURCE = 'https://github.com/KevinXu07/rmul-1v1';
-type Tab = 'bot' | 'net' | 'rank' | 'train' | 'load' | 'set' | 'thanks';
+type Tab = 'bot' | 'net' | 'rank' | 'train' | 'load' | 'set' | 'thanks' | 'log';
 /** 带说明的单选列表：难度和靶车动作共用 */
 function choices<T extends string>(label: string, all: Record<T, { name: string; desc: string }>, value: T, on: (v: T) => void): HTMLElement {
   const list = el('div', 'levels'); list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', label);
@@ -25,16 +26,16 @@ function choices<T extends string>(label: string, all: Record<T, { name: string;
 export function overspeedChance(m: number, shots: number): number { const z = (25 - m) / 0.2; if (z > 3) return 0; const t = 1 / (1 + 0.2316419 * z), p = Math.exp((-z * z) / 2) * 0.39894228 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return 1 - (1 - p) ** shots; }
 
 export class Menu {
-  root = el('section', 'menu'); private body = el('div', 'panel'); private tabs = el('nav', 'tabs'); private s: Settings; private h: MenuHooks; private tab: Tab = 'bot'; private error = el('p', 'error'); private online = el('p', 'online'); private timer: HTMLElement | null = null; private why = ''; room: RemoteSession | null = null; private mine = false;
+  root = el('section', 'menu'); private body = el('div', 'panel'); private tabs = el('nav', 'tabs'); private s: Settings; private h: MenuHooks; private tab: Tab = 'bot'; private error = el('p', 'error'); private online = el('p', 'online'); private news = el('div', 'news'); private timer: HTMLElement | null = null; private why = ''; room: RemoteSession | null = null; private mine = false;
   constructor(s: Settings, h: MenuHooks) {
     this.s = s; this.h = h; this.error.setAttribute('role', 'alert');
-    this.root.append(el('header', '', el('h1', '', '步兵对抗赛'), el('p', 'sub', '5 × 5 米场地，两分钟，200 血量。打空对方血条，或在哨响时剩得更多。'), this.online), this.tabs, this.body, this.error, button('致谢', 'link thanks', () => this.show('thanks'))); this.show('bot');
+    this.root.append(el('header', '', el('h1', '', '步兵对抗赛'), el('p', 'sub', '5 × 5 米场地，两分钟，200 血量。打空对方血条，或在哨响时剩得更多。'), this.online), this.news, this.tabs, this.body, this.error, el('div', 'foot', button('更新日志', 'link', () => this.show('log')), button('致谢', 'link', () => this.show('thanks')))); this.newsBar(); this.show('bot');
   }
   private save(): void { saveSettings(this.s); this.h.apply(); }
   show(tab: Tab): void {
     this.tab = tab; this.timer = null; this.error.textContent = ''; this.tabs.replaceChildren(); const T: [Tab, string][] = [['bot', '人机'], ['net', '联机'], ['rank', '排行'], ['train', '训练'], ['load', '整备'], ['set', '设置']];
     for (const [t, l] of T) { const b = button(l, '', () => this.show(t)); b.setAttribute('aria-current', String(t === tab)); this.tabs.append(b); }
-    this.body.replaceChildren(...(tab === 'bot' ? this.bot() : tab === 'net' ? this.net() : tab === 'rank' ? this.rank() : tab === 'train' ? this.train() : tab === 'load' ? [...this.loadout(), this.progLink((e) => this.body.replaceChildren(...e), () => this.show('load'))] : tab === 'set' ? this.settings() : this.thanks()));
+    this.body.replaceChildren(...(tab === 'bot' ? this.bot() : tab === 'net' ? this.net() : tab === 'rank' ? this.rank() : tab === 'train' ? this.train() : tab === 'load' ? [...this.loadout(), this.progLink((e) => this.body.replaceChildren(...e), () => this.show('load'))] : tab === 'set' ? this.settings() : tab === 'log' ? this.log() : this.thanks()));
   }
   fail(m: string): void { this.error.textContent = m; }
   setRoom(r: RemoteSession | null, why = ''): void { this.room = r; this.why = why; this.mine = false; this.show('net'); }
@@ -114,6 +115,18 @@ export class Menu {
   sensRows(): HTMLElement[] {
     const s = this.s, n = el('p', 'note'); const upd = () => { n.textContent = `和 CS2 用同一套算法，直接填你在 CS2 里的数值。800 DPI 时转一圈要移动 ${turnCm(s.csSens).toFixed(1)} 厘米。${this.h.rawInput() ? '' : '这个浏览器不提供原始鼠标输入，手感会带上系统的鼠标加速。'}`; }; upd();
     return [fineSlider('灵敏度', 0.1, 8, 0.01, s.csSens, [SENS_MIN, SENS_MAX], (v) => { s.csSens = v; this.save(); upd(); }), n];
+  }
+  /** 回访的人在主菜单上直接看到离开期间更新了什么 */
+  private newsBar(): void {
+    const n = this.h.news; this.news.hidden = !n.fresh.length; if (this.news.hidden) return;
+    const b = button('', '', () => this.show('log')); b.append(el('b', '', n.heading), el('span', '', `${n.fresh.slice(0, 4).map((e) => e.title).join('、')}${n.fresh.length > 4 ? ` 等 ${n.fresh.length} 项` : ''}`)); this.news.replaceChildren(b, button('知道了', 'link', () => { n.read(); this.news.hidden = true; }));
+  }
+  private log(): HTMLElement[] {
+    const n = this.h.news, fresh = new Set(n.fresh.map((e) => e.n)), out: HTMLElement[] = []; let last = ''; n.read(); this.news.hidden = true;
+    for (const e of CHANGELOG) {
+      if (e.date !== last) { last = e.date; out.push(el('h2', 'day', dayText(e.date))); } const t = el('b', '', e.title); if (fresh.has(e.n)) t.append(el('i', '', '新')); out.push(el('div', 'entry', t, el('ul', '', ...e.items.map((s) => el('li', '', s)))));
+    }
+    return out;
   }
   /** 机器人模型是 BSD 许可证，分发时要带上版权声明和许可证全文 */
   private thanks(): HTMLElement[] {
