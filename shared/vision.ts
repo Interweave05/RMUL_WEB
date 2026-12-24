@@ -48,20 +48,25 @@ class Axis {
   }
 }
 
-/** 相机此刻能不能识别到至少一块装甲板 */
-export function detectable(me: Robot, en: { x: number; y: number; yaw: number }, cam: Camera): boolean {
+/** 相机此刻能识别到哪几块装甲板。any 为 true 时找到一块就停 */
+function platesSeen(me: Robot, en: { x: number; y: number; yaw: number }, cam: Camera, any: boolean): number[] {
+  const out: number[] = [];
   const c = Math.cos(me.gy), s = Math.sin(me.gy); const eye: V3 = [me.x + c * S.EYE[0] - s * S.EYE[1], me.y + s * S.EYE[0] + c * S.EYE[1], S.PIVOT_Z + S.EYE[2]];
   for (let k = 0; k < 4; k++) {
     const p = armorCenter(en, k), n = armorNormal(en.yaw, k), dx = p[0] - eye[0], dy = p[1] - eye[1], d = Math.hypot(dx, dy);
     if (d > cam.range || -(dx * n[0] + dy * n[1]) / Math.max(1e-6, d) < MIN_FACING) continue;
-    if (Math.abs(wrap(Math.atan2(dy, dx) - me.gy)) < cam.fov / 2 && clearLine(eye, p)) return true;
+    if (Math.abs(wrap(Math.atan2(dy, dx) - me.gy)) < cam.fov / 2 && clearLine(eye, p)) { out.push(k); if (any) break; }
   }
-  return false;
+  return out;
 }
+export const detectable = (me: Robot, en: { x: number; y: number; yaw: number }, cam: Camera): boolean => platesSeen(me, en, cam, true).length > 0;
+
+/** 一帧识别结果，已带误差和延迟。t 是曝光时刻；x、y、yaw 是对手底盘中心和朝向；armors 是看得见的装甲板，yaw 是板面朝外的方向 */
+export interface VisionFrame { t: number; x: number; y: number; yaw: number; armors: { id: number; x: number; y: number; z: number; yaw: number }[] }
 
 export type VisionState = 'none' | 'detecting' | 'tracking';
 export class Vision {
-  state: VisionState = 'none'; private cam: Camera; private rng: Rng; private queue: { due: number; t: number; x: number; y: number; yaw: number }[] = [];
+  state: VisionState = 'none'; private cam: Camera; private rng: Rng; private queue: { due: number; t: number; x: number; y: number; yaw: number; seen: number[] }[] = []; /** 每帧结果可用时调用，给玩家自己写的自瞄程序用 */ onFrame: ((f: VisionFrame) => void) | null = null;
   private ax = new Axis(); private ay = new Axis(); private aw = new Axis(); private t = -1; private frames = 0; private nextFrame = 0; private seen = -1;
   constructor(cam: Camera, seed: number) { this.cam = cam; this.rng = new Rng(seed); }
   reset(): void { this.state = 'none'; this.queue = []; this.t = -1; this.frames = 0; this.nextFrame = 0; this.seen = -1; }
@@ -71,9 +76,9 @@ export class Vision {
     const C = this.cam; if (en.t < this.seen) this.reset();
     if (en.t > this.seen && en.t + 1e-9 >= this.nextFrame) {
       this.seen = en.t; this.nextFrame = Math.max(this.nextFrame + 1 / C.rate, en.t);
-      if (lit && detectable(me, en, C)) this.queue.push({ due: en.t + C.latency, t: en.t, x: en.x + C.posNoise * this.rng.gauss(), y: en.y + C.posNoise * this.rng.gauss(), yaw: en.yaw + C.yawNoise * this.rng.gauss() });
+      if (lit && detectable(me, en, C)) this.queue.push({ due: en.t + C.latency, t: en.t, x: en.x + C.posNoise * this.rng.gauss(), y: en.y + C.posNoise * this.rng.gauss(), yaw: en.yaw + C.yawNoise * this.rng.gauss(), seen: this.onFrame ? platesSeen(me, en, C, false) : [] });
     }
-    while (this.queue.length && this.queue[0].due <= now + 1e-9) this.fuse(this.queue.shift()!);
+    while (this.queue.length && this.queue[0].due <= now + 1e-9) { const m = this.queue.shift()!; this.fuse(m); this.onFrame?.({ t: m.t, x: m.x, y: m.y, yaw: wrap(m.yaw), armors: m.seen.map((id) => { const [x, y, z] = armorCenter(m, id), n = armorNormal(m.yaw, id); return { id, x, y, z, yaw: Math.atan2(n[1], n[0]) }; }) }); }
     // 和最新收到的画面比，不和本机时钟比，否则网络延迟会被误判成丢失
     if (this.state !== 'none' && this.seen - this.t > C.latency + C.timeout) { this.state = 'none'; this.frames = 0; }
   }
@@ -90,9 +95,10 @@ export class Vision {
 
 /** 玩家的自瞄。相机一直在跑，按住右键才接管云台 */
 export class AutoAim {
-  vision: Vision; private seed: number; private key = '';
+  vision: Vision; private seed: number; private key = ''; private hook: ((f: VisionFrame) => void) | null = null;
   constructor(seed = 991, cfg: VisionConfig = DEFAULT_VISION) { this.seed = seed; this.vision = new Vision(cameraOf(cfg), seed); this.key = JSON.stringify(cfg); }
-  configure(cfg: VisionConfig): void { const k = JSON.stringify(cfg); if (k !== this.key) { this.key = k; this.vision = new Vision(cameraOf(cfg), this.seed); } }
+  configure(cfg: VisionConfig): void { const k = JSON.stringify(cfg); if (k !== this.key) { this.key = k; this.vision = new Vision(cameraOf(cfg), this.seed); this.vision.onFrame = this.hook; } }
+  onFrame(f: ((f: VisionFrame) => void) | null): void { this.hook = this.vision.onFrame = f; }
   reset(): void { this.vision.reset(); }
   step(me: Robot, en: Track, lit: boolean, now: number, muzzle: number): Aim | null { this.vision.step(me, en, lit, now); const tr = this.vision.track; return tr && solveAim(me, tr, now, muzzle); }
 }

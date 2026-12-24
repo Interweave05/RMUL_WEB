@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>自瞄接口说明 - 步兵对抗赛</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#121417;color:#f3f1ea;font:16px/1.7 'PingFang SC','Noto Sans SC','Microsoft YaHei',system-ui,sans-serif}main{max-width:820px;margin:0 auto;padding:40px 20px 80px}h1{font-size:34px;line-height:1.2;margin:0 0 12px}h2{font-size:23px;margin:44px 0 10px;padding-top:14px;border-top:2px solid rgba(243,241,234,.16)}p,li{text-wrap:pretty}a{color:#f2c230}code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:rgba(243,241,234,.09);padding:1px 5px}pre{background:#0a0b0d;padding:14px 16px;overflow:auto;border-left:3px solid #f2c230}pre code{background:none;padding:0}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:7px 14px 7px 0;border-bottom:1px solid rgba(243,241,234,.16);vertical-align:top}th{color:#a9aaa6;font-weight:500}td:first-child{white-space:nowrap}
+</style></head><body><main>
+<h1>自瞄接口说明</h1>
+<p>你可以用自己写的自瞄替换游戏自带的，练靶、人机、联机都能用。代码只在你的电脑上运行，不会上传。</p>
+<p>在“整备”或“训练”里点“用自己写的自瞄”，有两种来源：</p>
+<ul>
+<li><b>网页脚本</b>：直接在网页里写 JavaScript。脚本在隔离环境里运行，不能联网，也读不到网站的数据。</li>
+<li><b>本地程序</b>：你在电脑上运行一个 WebSocket 服务，用什么语言都行，由网页去连。可以先从 <a href="/aim/example.py" download>Python 示例</a>改起，它只用标准库。</li>
+</ul>
+<p>默认按住右键时才由程序控制云台，左键决定开不开火，开着“自瞄火控”时还要程序也同意才击发。打开“全自动”后不用按键，走位和小陀螺也可以交给程序。</p>
+
+<h2>一问一答</h2>
+<p>比赛或训练进行时，游戏每画一帧发一次状态，你的程序回一条指令，指令在下一帧生效。规则只有三条：</p>
+<ul>
+<li>每收到一条状态都要回一条，没有目标就回 <code>{}</code>，脚本里返回 <code>null</code>。上一条没回，下一条不会发，算得慢只会降低频率，不会越积越多。</li>
+<li>最近 150 毫秒没有新指令，就退回键鼠控制。本地程序 250 毫秒没回，会再发一条。</li>
+<li>脚本 1.5 秒没返回会被停掉，下一局再启动。</li>
+</ul>
+
+<h2>网页脚本</h2>
+<p>写一个 <code>aim(s)</code> 函数，参数是当前状态，返回指令。外层代码每局开始时执行一次，可以直接用 <code>info</code>（开局信息）和 <code>log(...)</code>（输出显示在编辑框下面）。</p>
+<pre><code>function aim(s) {
+  const f = s.frames.at(-1);          // 最新一帧识别结果
+  if (!f) return null;
+  const a = f.armors[0];              // 直接瞄看得见的第一块装甲板
+  return {
+    yaw: Math.atan2(a.y - s.me.y, a.x - s.me.x),
+    pitch: Math.atan2(a.z - info.robot.pivotZ, Math.hypot(a.x - s.me.x, a.y - s.me.y)),
+    fire: true,
+  };
+}</code></pre>
+<p>这几行没有滤波、提前量和抬枪，静止目标都不一定打得中。编辑框里默认的示例有完整做法。</p>
+
+<h2>本地程序</h2>
+<p>在 <code>127.0.0.1:9600</code> 开 WebSocket 服务，端口可以改，在面板里填对应地址。收发都是 JSON 文本：</p>
+<ul>
+<li>每局开始收到 <code>{"type":"hello", …开局信息}</code>，不用回。之前的跟踪状态要清掉。</li>
+<li>每帧收到 <code>{"type":"state", …状态}</code>，回一条指令，比如 <code>{"yaw":0.52,"pitch":-0.08,"fire":true}</code>。</li>
+<li>想在面板里看日志，发 <code>{"log":"文字"}</code>，它不算回应。</li>
+</ul>
+<p>Chrome 第一次会问能不能访问本机上的程序，要选允许。Safari 不允许网页连本机程序，请用 Chrome 或 Edge。</p>
+
+<h2>坐标和单位</h2>
+<p>原点在场地中心，z 向上，长度米，角度弧度，时间秒。红方从 (-2, 2) 出发，蓝方从 (2, -2) 出发。yaw 从 x 轴正方向逆时针为正，pitch 向上为正，都是相对场地的绝对角度，和云台 IMU 的读数一样。</p>
+
+<h2>状态</h2>
+<div class="scroll"><table><thead><tr><th>字段</th><th>含义</th></tr></thead><tbody>
+<tr><td><code>t</code>、<code>left</code></td><td>本局已进行时间、剩余时间</td></tr>
+<tr><td><code>delay</code></td><td>指令延迟：从这条状态到指令起作用，平均要多久。帧率越低越大，预测时要加上</td></tr>
+<tr><td><code>active</code></td><td>现在是不是由程序控制。没按右键时是 false，这时也会发状态，方便提前跟踪</td></tr>
+<tr><td><code>fire</code></td><td>玩家有没有按着左键</td></tr>
+<tr><td><code>muzzle</code></td><td>摩擦轮设定弹速，m/s</td></tr>
+<tr><td><code>me.x y yaw vx vy w</code></td><td>自己底盘的位置、朝向、速度和转速，没有误差</td></tr>
+<tr><td><code>me.gimbalYaw gimbalPitch</code></td><td>云台现在的角度。云台有惯性，会落后于指令</td></tr>
+<tr><td><code>me.hp heat ammo cap</code></td><td>血量、枪口热量、剩余弹量、超级电容能量（J）</td></tr>
+<tr><td><code>me.locked powered</code></td><td>发射机构是否被锁、底盘是否有电</td></tr>
+<tr><td><code>enemy.id hp</code></td><td>对手编号和血量。训练里跳靶换位置时编号会变，要清掉跟踪</td></tr>
+<tr><td><code>frames</code></td><td>上次发送以来新出的识别结果，按时间排列，可能是空的</td></tr>
+</tbody></table></div>
+<p>每帧识别结果：</p>
+<div class="scroll"><table><thead><tr><th>字段</th><th>含义</th></tr></thead><tbody>
+<tr><td><code>t</code></td><td>相机曝光时刻，和状态里的 <code>t</code> 是同一个时钟，差值就是延迟</td></tr>
+<tr><td><code>x y yaw</code></td><td>对手底盘中心和朝向，带误差</td></tr>
+<tr><td><code>armors</code></td><td>看得见的装甲板，每块有 <code>id x y z yaw</code>。<code>yaw</code> 是板面朝外的方向，<code>id</code> 从 0 到 3，按逆时针排</td></tr>
+</tbody></table></div>
+<p>相机每秒 60 帧，默认延迟 60 毫秒，位置误差 8 毫米。对手在视野外或被掩体挡住时没有结果。速度和转速要自己估计。自带自瞄用的是同一份数据。</p>
+
+<h2>指令</h2>
+<div class="scroll"><table><thead><tr><th>字段</th><th>含义</th></tr></thead><tbody>
+<tr><td><code>yaw</code>、<code>pitch</code></td><td>云台要转到的角度。不给就沿用鼠标</td></tr>
+<tr><td><code>fire</code></td><td>现在能不能开火</td></tr>
+<tr><td><code>mx</code>、<code>my</code></td><td>走位，-1 到 1。以云台朝向为准，<code>mx</code> 向前，<code>my</code> 向左。只在全自动时有效，下同</td></tr>
+<tr><td><code>spin</code>、<code>boost</code></td><td>小陀螺、超级电容加速，true 或 false</td></tr>
+</tbody></table></div>
+<p>没给的走位字段沿用键盘，所以全自动时你仍然可以自己走位。</p>
+
+<h2>开局信息</h2>
+<div class="scroll"><table><thead><tr><th>字段</th><th>含义</th></tr></thead><tbody>
+<tr><td><code>v</code></td><td>接口版本，现在是 1</td></tr>
+<tr><td><code>team</code>、<code>auto</code></td><td>0 红方，1 蓝方；是否全自动</td></tr>
+<tr><td><code>muzzle</code></td><td>设定弹速。实际每发有约 0.2 m/s 的波动</td></tr>
+<tr><td><code>camera</code></td><td><code>rate</code> 帧率，<code>latency</code> 延迟，<code>noise</code> 误差，<code>fov</code> 水平视场角，<code>range</code> 最远距离</td></tr>
+<tr><td><code>rules</code></td><td><code>time hp ammo heatLimit heatPerShot cooling fireRate muzzleLimit</code>：时长、血量、弹量、热量上限、每发热量、每秒冷却、最大弹频、弹速上限</td></tr>
+<tr><td><code>robot</code></td><td><code>pivotZ</code> 云台转轴离地高度，<code>muzzle</code> 枪口相对转轴的偏移 [前, 左, 上]，<code>armorZ armorR</code> 装甲板中心的高度和离底盘中心的距离，<code>armorW armorH</code> 装甲板宽高，<code>pitchMin pitchMax</code> 俯仰范围</td></tr>
+<tr><td><code>physics</code></td><td><code>gravity</code> 重力加速度，<code>drag</code> 阻力系数，<code>spread</code> 散布（弧度，1σ）。弹速随飞行距离 d 衰减为 v·e<sup>-drag·d</sup></td></tr>
+<tr><td><code>field</code></td><td><code>half</code> 场地半边长，<code>coverHeight</code> 掩体高度，<code>covers</code> 掩体的俯视轮廓，拆成 6 个凸多边形，每个是一串 [x, y]</td></tr>
+</tbody></table></div>
+<p><a href="/">回到游戏</a></p>
+</main></body></html>

@@ -15,9 +15,13 @@ import { button, el } from './ui/dom.ts';
 import { TrainHud } from './ui/trainhud.ts';
 import { loadSettings, saveSettings, SENS_MAX, SENS_MIN } from './ui/settings.ts';
 import { watchStats } from './presence.ts';
+import { ratedLine } from './ranks.ts';
+import { openingInfo, Program } from './program.ts';
+import { scriptCode } from './ui/progpanel.ts';
 import { clearLine } from '../shared/field.ts';
 import { NO_INPUT, type Pose, type Robot } from '../shared/robot.ts';
 import type { Meta, Phase } from '../shared/match.ts';
+import { RULESETS } from '../shared/rules.ts';
 import { DRILLS, type Drill } from '../shared/training.ts';
 import type { GameEvent } from '../shared/world.ts';
 import { ARMOR_Z, EYE, PIVOT_Z } from '../shared/spec.ts';
@@ -27,7 +31,7 @@ const ui = document.getElementById('ui')!, canvas = document.getElementById('vie
 const S = loadSettings(); const TEAM = ['红方', '蓝方'];
 const loadBar = el('i'); const loading = el('div', 'load', el('h1', '', '步兵对抗赛'), el('div', '', loadBar), el('p', '', '正在布置场地')); ui.append(loading);
 
-const audio = new Audio(), director = new Director(), hud = new Hud(), controls = new Controls(canvas); let stage: Stage;
+const audio = new Audio(), director = new Director(), hud = new Hud(), controls = new Controls(canvas, new Program(scriptCode)); let stage: Stage;
 const board = new TrainHud(); hud.root.append(board.root); let boardAt = 0;
 let session: Session | null = null, demo = true, view: View = 'cine', specView = 0, modal: HTMLElement | null = null, frame: Frame | null = null, prevPose: [Pose, Pose] | null = null, phase: Phase | null = null, phaseSeed = -1, replay: Replay | null = null, replayAt = 0, excite = 0, clock = 0, lastSec = -1, marks = new Set<number>(), blindTold = 0, showFps = false;
 /** 正在排队的连接。排队时照常可以看菜单、打人机，找到对手才切过去 */
@@ -39,11 +43,13 @@ const specbar = el('div', 'specbar', '观战中，按 V 切换机位'); specbar.
 const fps = el('div', 'fps'); fps.hidden = true; const chip = el('div', 'seek'); chip.hidden = true;
 const keys = el('div', 'keys'); for (const [k, t] of [['W A S D', '平移'], ['鼠标', '云台'], ['左键', '发射'], ['右键', '按住自瞄'], ['F / 空格', '小陀螺'], ['Shift', '超级电容加速'], ['V', '第一 / 第三视角'], ['Esc', '暂停']]) keys.append(el('kbd', '', k), el('span', '', t));
 
+const program = controls.program; program.info = () => openingInfo(Math.max(0, session?.team ?? 0), S.prog.auto, S.load.muzzle, session && !demo && session.meta ? session.meta.cfg.vision : S.cfg.vision, session?.rules ?? RULESETS['2027']);
 const menu = new Menu(S, {
+  program,
   startBot: () => { audio.start(); if (session?.remote) { setUrl(); menu.room = seeking; } begin(new LocalSession(S.cfg, { name: S.name || '你', load: S.load, team: S.side }, [S.level, S.level]), false); session!.ready(true); enterMatch(); },
   startTrain: () => {
-    audio.start(); if (session?.remote) { setUrl(); menu.room = seeking; } const t = new TrainSession(S.cfg, S.train, { name: S.name || '你', load: S.load }, () => controls.lastAim !== null);
-    t.core.onSpawn = () => { controls.auto.reset(); stage.robots[1].reset(); }; begin(t, false); enterMatch();
+    audio.start(); if (session?.remote) { setUrl(); menu.room = seeking; } const t = new TrainSession(S.cfg, S.train, { name: S.name || '你', load: S.load }, () => controls.aiming);
+    t.core.onSpawn = () => { controls.newTarget(); stage.robots[1].reset(); }; begin(t, false); enterMatch();
   },
   trainChanged: () => { if (!(session instanceof TrainSession)) return; if (session.core.cfg !== S.train) session.core.configure(S.train); session.setVision(S.cfg.vision); },
   queue: () => { audio.start(); online({ queue: true }); }, rawInput: () => controls.raw,
@@ -51,9 +57,9 @@ const menu = new Menu(S, {
   apply: applySettings, leaveRoom: () => { if (seeking && menu.room === seeking) { stopSeeking(); menu.setRoom(null); return; } setUrl(); toMenu(); menu.show('net'); }, ready: (on) => session?.ready(on), loadChanged: () => { if (!demo) session?.setLoad(S.load); },
 });
 
-function applySettings(): void { director.fov = S.fov; controls.sens = S.csSens; controls.gate = S.gate; audio.setVolume(S.volume); audio.voice = S.voice; if (stage) { stage.dynamic = S.dynamic; if (stage.quality !== S.quality) stage.setQuality(S.quality); } }
+function applySettings(): void { director.fov = S.fov; controls.sens = S.csSens; controls.gate = S.gate; program.cfg = S.prog; audio.setVolume(S.volume); audio.voice = S.voice; if (stage) { stage.dynamic = S.dynamic; if (stage.quality !== S.quality) stage.setQuality(S.quality); } }
 function begin(s: Session, isDemo: boolean): void {
-  session?.close(); session = s; demo = isDemo; frame = null; prevPose = null; phase = null; phaseSeed = -1; replay = null; replayAt = 0; closeModal(); controls.reset(); stage.fx.clear(); stage.robots.forEach((r) => r.reset()); hud.reset(); s.onMeta = onMeta; s.onNote = (t) => hud.feed(t, 'bad'); if (s.meta) onMeta(s.meta);
+  session?.close(); session = s; demo = isDemo; frame = null; prevPose = null; phase = null; phaseSeed = -1; replay = null; replayAt = 0; closeModal(); controls.reset(); if (isDemo) program.stop(); else program.start(); stage.fx.clear(); stage.robots.forEach((r) => r.reset()); hud.reset(); s.onMeta = onMeta; s.onNote = (t) => hud.feed(t, 'bad'); if (s.meta) onMeta(s.meta);
 }
 function startDemo(): void { const d = new LocalSession({ ...S.cfg, series: 'BO1', cards: false }, null, ['national', 'national']); d.skipToFight(3); begin(d, true); view = 'cine'; hud.root.hidden = true; }
 function toMenu(): void { controls.enabled = false; controls.release(); menu.room = seeking; startDemo(); showMenu(); menu.refresh(); }
@@ -93,7 +99,7 @@ function pauseTraining(t: TrainSession): void {
 }
 function showResult(): void {
   const m = session?.meta; if (!m?.final || demo) return; controls.release(); const r = session instanceof RemoteSession && session.team >= 0 ? session : null, me = (r?.team ?? 0) as 0 | 1, foe = (1 - me) as 0 | 1;
-  openModal(resultCard(m, session!.team, { again: () => { session!.rematch(); if (!session!.remote) { closeModal(); session!.ready(true); controls.lock(); } }, next: () => online({ queue: true }), quit }, { voted: !!r?.again[me], asked: !!r?.again[foe], gone: !!r && !m.players[foe].connected, quick: !!r?.quick }));
+  openModal(resultCard(m, session!.team, { again: () => { session!.rematch(); if (!session!.remote) { closeModal(); session!.ready(true); controls.lock(); } }, next: () => online({ queue: true }), quit }, { voted: !!r?.again[me], asked: !!r?.again[foe], gone: !!r && !m.players[foe].connected, quick: !!r?.quick, rated: r?.rated ? ratedLine(r.rated, me) : '' }));
 }
 /** 局间整备 */
 function showPrep(): void {
@@ -102,7 +108,7 @@ function showPrep(): void {
 let prepNote: HTMLElement | null = null;
 function updatePrepNote(m: Meta, me: 0 | 1): void { if (!prepNote) return; const o = m.players[1 - me]; prepNote.textContent = o.connected ? '' : `${o.name}掉线了，回来后才能开始下一局`; prepNote.hidden = o.connected; }
 
-controls.onLock = (on) => { if (on) { if (modal && phase !== 'over' && phase !== 'prep') { closeModal(); if (session) session.paused = false; } } else if (session && !demo && session.team >= 0 && !modal && phase === 'fight' && !query.has('debug')) pause(); };
+controls.onLock = (on) => { if (on) { if (modal && phase !== 'over' && phase !== 'prep') { closeModal(); if (session) session.paused = false; } } else if (session && !demo && session.team >= 0 && !modal && phase === 'fight' && controls.hands && !query.has('debug')) pause(); };
 controls.onKey = (c) => {
   if (c === 'F3') { showFps = !showFps; fps.hidden = !showFps; } if (demo || !session) return;
   if (session instanceof TrainSession && !modal) {
@@ -164,8 +170,8 @@ function hudFrame(f: Frame, dt: number): void {
   if (!me || i === -1) { hud.map(f.robots, -1, true); hud.veil('', ''); hud.card(''); return; }
   const en = f.robots[i === 0 ? 1 : 0]; const eye: V3 = [me.x, me.y, PIVOT_Z + EYE[2]]; const facing = Math.cos(Math.atan2(en.y - me.y, en.x - me.x) - me.gy) > 0.5; hud.map(f.robots, i, !!tr || (facing && clearLine(eye, [en.x, en.y, 0.45])));
   const load = S.load; const cross = director.impact(stage, me, en, s.team >= 0 ? load.muzzle : 23.8); const a = controls.lastAim; let lock = null; if (a && s.team >= 0) { const v = new THREE.Vector3(a.point[0], a.point[1], ARMOR_Z).project(stage.camera); lock = { x: v.x, y: v.y, s: Math.min(2.4, 1.9 / Math.max(0.6, Math.hypot(a.point[0] - me.x, a.point[1] - me.y))), fire: a.fire }; }
-  const vs = controls.auto.vision.state, aim = s.team < 0 || !controls.assist || !controls.aimHeld || me.hp <= 0 || en.hp <= 0 || vs === 'tracking' ? '' : (vs === 'detecting' ? '识别中' : '没看到装甲板') + (controls.gate && controls.fire ? '，火控停火' : '');
-  hud.own(me, f.t, rules, { cross, lock, aim, spin: s.team >= 0 ? controls.spin : Math.abs(me.w) > 5, boost: controls.keys.has('ShiftLeft') && me.cap > 20, dt, w: innerWidth, h: innerHeight, heatGuard: load.heatGuard });
+  const vs = controls.auto.vision.state, aim = s.team < 0 ? '' : controls.own ? (me.hp > 0 && en.hp > 0 ? program.hint(!controls.hands || controls.aimHeld) : '') : !controls.assist || !controls.aimHeld || me.hp <= 0 || en.hp <= 0 || vs === 'tracking' ? '' : (vs === 'detecting' ? '识别中' : '没看到装甲板') + (controls.gate && controls.fire ? '，火控停火' : '');
+  hud.own(me, f.t, rules, { cross, lock, aim, spin: s.team >= 0 ? controls.last.spin : Math.abs(me.w) > 5, boost: controls.last.boost && me.cap > 20, dt, w: innerWidth, h: innerHeight, heatGuard: load.heatGuard });
   const over = me.heatLock > 0 && me.hp > 0 && f.ph === 'fight' && s.team >= 0; hud.veil(over ? (rules.overheatView === 'cut' ? '图传画面断开' : '热量超限') : '', over ? (me.heatLock === 2 ? '本局不再解锁' : `热量 ${Math.ceil(me.heat)}，约 ${(me.heat / rules.cooling).toFixed(1)} 秒后恢复`) : '', rules.overheatView);
   const blind = s.team >= 0 && me.blind > f.t && f.ph === 'fight'; hud.card(blind ? `黄牌\n操作界面遮挡 ${(me.blind - f.t).toFixed(0)} 秒` : ''); if (blind && blindTold !== me.yellow) { blindTold = me.yellow; }
 }
@@ -176,8 +182,9 @@ function step(now: number): void {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; clock += dt; const s = session; if (!s || !stage) return;
   controls.enabled = !demo && s.team >= 0 && (phase === 'fight') && !modal;
   // 没有点击动作时浏览器不给锁鼠标，自检阶段就把按钮亮出来
-  unlocked = !demo && s.team >= 0 && !modal && !controls.locked && (phase === 'check' || phase === 'count' || phase === 'fight') ? unlocked + dt : 0; click.hidden = unlocked < 0.5; const alive = (r: Robot) => r.hp > 0;
-  const f = s.update(dt, (me, enemy, t) => (demo ? NO_INPUT : controls.sample(me, enemy, frame ? alive(frame.robots[1 - s.team]) : true, t, S.load.muzzle, s.rules))); if (!f) { stage.render(dt); return; } frame = f;
+  unlocked = !demo && s.team >= 0 && controls.hands && !modal && !controls.locked && (phase === 'check' || phase === 'count' || phase === 'fight') ? unlocked + dt : 0; click.hidden = unlocked < 0.5; const alive = (r: Robot) => r.hp > 0;
+  controls.foeHp = frame && s.team >= 0 ? frame.robots[1 - s.team].hp : s.rules.hp;
+  const f = s.update(dt, (me, enemy, t) => (demo ? NO_INPUT : controls.sample(me, enemy, frame ? alive(frame.robots[1 - s.team]) : true, t, S.load.muzzle, s.rules))); program.flush(); if (!f) { stage.render(dt); return; } frame = f;
   if (f.ph !== phase || (s.meta && s.meta.round !== phaseSeed && f.ph === 'prep')) { phaseSeed = s.meta?.round ?? 0; onPhase(f.ph, f); } if (s !== session) return;
   const evs = s.takeEvents(); for (const ev of evs) { if (!replay) visual(ev, 0, demo && !audio.ctx); announce(ev); }
   if (replayAt && clock >= replayAt) { replayAt = 0; replay = findKill(s.timeline); if (replay) { stage.fx.forget(); stage.robots.forEach((r) => r.reset()); for (const q of s.timeline.log) if (q.ev.e === 'shot' && q.T > replay.T0 - 14 && q.T <= replay.T0) stage.fx.spawn(q.ev.id, q.ev.team, q.ev.p, q.ev.v); } else { pendingShow?.(); pendingShow = null; } }

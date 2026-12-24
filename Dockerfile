@@ -15,6 +15,9 @@ COPY --from=build /app/node_modules/ws node_modules/ws
 COPY --from=build /app/dist dist
 COPY --from=build /app/server server
 COPY --from=build /app/shared shared
+# 排行榜数据放在 /data，用数据卷挂载才能在更新后保留
+RUN mkdir /data && chown node:node /data
+ENV DATA_DIR=/data
 USER node
 EXPOSE 5180
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s CMD ["node", "-e", "fetch('http://127.0.0.1:5180/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

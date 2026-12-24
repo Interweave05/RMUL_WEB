@@ -8,3 +8,4 @@ tools/source
 deploy
 *.md
 *.command
+data

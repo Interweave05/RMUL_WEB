@@ -7,7 +7,8 @@ Wants=network-online.target
 [Service]
 WorkingDirectory=/opt/rmul-1v1
 ExecStart=/usr/bin/node server/index.ts
-Environment=NODE_ENV=production HOST=127.0.0.1 PORT=5180 TRUST_PROXY=1 MAX_ROOMS=50 DRAIN_SECONDS=170
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=5180 TRUST_PROXY=1 MAX_ROOMS=50 DRAIN_SECONDS=170 DATA_DIR=/var/lib/rmul-1v1
+StateDirectory=rmul-1v1
 Restart=always
 RestartSec=2
 TimeoutStopSec=180

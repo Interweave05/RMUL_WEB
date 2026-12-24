@@ -10,6 +10,7 @@ import type { Level } from '../shared/ai.ts';
 import type { Track } from '../shared/autoaim.ts';
 import { Training, type TrainConfig } from '../shared/training.ts';
 import type { VisionConfig } from '../shared/vision.ts';
+import { playerKey, type RatedMsg } from './ranks.ts';
 
 export type Team = 0 | 1 | -1;
 export interface Frame { robots: [Robot, Robot]; ph: Phase; left: number; t: number; T: number }
@@ -91,11 +92,11 @@ function seatToken(code: string, set?: string): string { try { const k = `rm-sea
 export class RemoteSession extends Session {
   readonly remote = true; code = ''; lan: string[] = []; spectators = 0; again: [boolean, boolean] = [false, false]; onJoined: () => void = () => {}; onError: (m: string) => void = () => {}; onRoom: () => void = () => {};
   /** 在线匹配：queued 不为空表示正在排队。back 表示是从散掉的房间退回队列的 */
-  queued: { n: number; full: boolean } | null = null; quick = false; readonly since = Date.now(); onQueued: (back: string) => void = () => {}; status: 'connecting' | 'open' | 'retry' | 'closed' = 'connecting';
+  queued: { n: number; full: boolean } | null = null; quick = false; /** 这局的等级分变化，打完才有 */ rated: RatedMsg | null = null; readonly since = Date.now(); onQueued: (back: string) => void = () => {}; status: 'connecting' | 'open' | 'retry' | 'closed' = 'connecting';
   private ws!: WebSocket; private hello: () => ClientMsg; private token = ''; private seq = 0; private pending: Input[] = []; private me: Robot | null = null; private tMe = 0; private acc = 0; private out: number[][] = []; private snap: Snap | null = null; private clock = 0; private clockSet = false; private jitter = 2; private err = { x: 0, y: 0, yaw: 0 }; private prev: Robot | null = null; private round = -1; private fired = -1; private delayed: { T: number; ev: GameEvent }[] = []; private pingTimer = 0; private retries = 0; private gone = false; private name: string; private load: Loadout;
   constructor(name: string, load: Loadout, join: { code: string } | { cfg: MatchConfig } | { queue: true }) {
     super(); this.name = name; this.load = load; if ('code' in join) this.token = seatToken(join.code);
-    this.hello = () => ('queue' in join && !this.code ? { k: 'queue', v: PROTOCOL, name, load: this.load } : 'code' in join || this.code ? { k: 'join', v: PROTOCOL, code: this.code || (join as { code: string }).code, name, load: this.load, token: this.token || undefined } : { k: 'create', v: PROTOCOL, name, load, cfg: (join as { cfg: MatchConfig }).cfg }); this.connect();
+    this.hello = () => ('queue' in join && !this.code ? { k: 'queue', v: PROTOCOL, name, load: this.load, key: playerKey() } : 'code' in join || this.code ? { k: 'join', v: PROTOCOL, code: this.code || (join as { code: string }).code, name, load: this.load, token: this.token || undefined, key: playerKey() } : { k: 'create', v: PROTOCOL, name, load, cfg: (join as { cfg: MatchConfig }).cfg }); this.connect();
   }
   private connect(): void {
     const ws = (this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
@@ -112,15 +113,16 @@ export class RemoteSession extends Session {
     switch (m.k) {
       case 'joined': this.code = m.code; this.team = m.team; this.token = m.token; if (m.token) seatToken(m.code, m.token); this.lan = m.lan ?? []; this.quick = m.quick === true; this.queued = null; if (this.retries) this.onNote('已重新连接'); this.retries = 0; this.pending = []; this.me = null; this.seq += 1000; this.onJoined(); break;
       case 'queued': { const back = !!this.code; if (back) this.forget(); this.queued = { n: m.n, full: m.full }; this.retries = 0; this.onQueued(back ? (m.again ?? '继续找对手') : ''); break; }
-      case 'meta': this.meta = m.m; this.spectators = m.spectators; if (!m.m.final || m.m.players.some((p) => !p.connected)) this.again = [false, false]; this.onMeta(m.m); break;
+      case 'meta': this.meta = m.m; this.spectators = m.spectators; if (!m.m.final) this.rated = null; if (!m.m.final || m.m.players.some((p) => !p.connected)) this.again = [false, false]; this.onMeta(m.m); break;
       case 's': this.onSnap(m.s); break;
       case 'pong': this.ping += (performance.now() - m.c - this.ping) * (this.ping ? 0.2 : 1); break;
       case 'rematch': this.again[m.by] = true; this.onRoom(); break;
+      case 'rated': this.rated = m; this.onRoom(); break;
       case 'err': this.onError(m.m); break;
     }
   }
   /** 房间散了、回到队列：清掉上一个房间的状态 */
-  private forget(): void { this.code = this.token = ''; this.team = -1; this.quick = false; this.meta = this.snap = this.me = this.prev = null; this.timeline = new Timeline(); this.events = []; this.delayed = []; this.pending = []; this.out = []; this.again = [false, false]; this.clockSet = false; this.round = this.fired = -1; }
+  private forget(): void { this.code = this.token = ''; this.rated = null; this.team = -1; this.quick = false; this.meta = this.snap = this.me = this.prev = null; this.timeline = new Timeline(); this.events = []; this.delayed = []; this.pending = []; this.out = []; this.again = [false, false]; this.clockSet = false; this.round = this.fired = -1; }
   private onSnap(s: Snap): void {
     const robots = [unpack(s.r[0]), unpack(s.r[1])] as [Robot, Robot]; const now = performance.now() / 1000 / TICK; const offset = s.T - now;
     if (!this.clockSet || Math.abs(offset - this.clock) > 60) { this.clock = offset; this.clockSet = true; } else { const d = offset - this.clock; this.clock += d * (d > 0 ? 0.1 : 0.01); this.jitter += (Math.min(14, Math.max(0, -d)) - this.jitter) * 0.03; }

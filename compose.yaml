@@ -11,6 +11,7 @@ services:
       DRAIN_SECONDS: "170"
     # 更新时等正在打的比赛结束，最多三分钟
     stop_grace_period: 180s
+    volumes: [rank_data:/data]
     init: true
     read_only: true
     cap_drop: [ALL]
@@ -32,5 +33,6 @@ services:
     logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
 volumes:
+  rank_data:
   caddy_data:
   caddy_config:

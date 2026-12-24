@@ -16,7 +16,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)); const kids: 
 async function until(what: string, f: () => unknown, ms = 15_000): Promise<void> { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) assert.fail(`等待超时：${what}`); await wait(15); } }
 async function boot(env: Record<string, string> = {}): Promise<{ port: number; kid: ChildProcess; exited: () => number | null }> {
   const port = await new Promise<number>((r) => { const s = net.createServer().listen(0, () => { const p = (s.address() as net.AddressInfo).port; s.close(() => r(p)); }); });
-  const kid = spawn(process.execPath, ['server/index.ts', '--port', String(port)], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env } }); kids.push(kid); let at: number | null = null; kid.on('exit', () => { at = Date.now(); });
+  const kid = spawn(process.execPath, ['server/index.ts', '--port', String(port)], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, DATA_DIR: ':memory:', ...env } }); kids.push(kid); let at: number | null = null; kid.on('exit', () => { at = Date.now(); });
   await new Promise<void>((r) => kid.stdout!.once('data', () => r())); return { port, kid, exited: () => at };
 }
 interface Conn { ws: WebSocket; joined: Extract<ServerMsg, { k: 'joined' }> | null; err: string; status: number; closed: number; ph: string }

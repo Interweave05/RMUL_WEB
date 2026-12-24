@@ -1,0 +1,64 @@
+/** 排行榜：等级分计算、防互刷、上榜条件，以及打完一局真的记进去 */
+import { after, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { WebSocket } from 'ws';
+import { elo, idOf, Ranks, type Rated, type Side } from '../server/ranks.ts';
+import { DEFAULT_LOADOUT } from '../shared/robot.ts';
+import { decodeInput, encodeInput, PROTOCOL, RANK, type Board, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
+
+const kids: ChildProcess[] = [], dirs: string[] = []; after(() => { kids.forEach((k) => k.kill('SIGKILL')); dirs.forEach((d) => rmSync(d, { recursive: true, force: true })); });
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)); async function until(what: string, f: () => unknown, ms = 5000): Promise<void> { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) assert.fail(`等待超时：${what}`); await wait(15); } }
+const key = (c: string) => c.repeat(32), side = (c: string, prog = false): Side => ({ id: idOf(key(c)), name: `选手${c}`, prog }), T0 = Date.UTC(2026, 0, 1), DAY = 86_400_000;
+const good = (r: Rated) => { assert.ok(!('why' in r), 'why' in r ? r.why : ''); return r as Exclude<Rated, { why: string }>; };
+
+test('Elo：同分各 ±20，强者赢弱者只加一点，前 10 局变化更大', () => {
+  assert.deepEqual(elo(1000, 1000, 1, 0, 0), [20, -20]); assert.deepEqual(elo(1000, 1000, 0.5, 0, 0), [0, 0]); assert.deepEqual(elo(1000, 1000, 1, 10, 0), [10, -20]);
+  const [a, b] = elo(1400, 1000, 1, 20, 20); assert.ok(a > 0 && a < 2 && Math.abs(a + b) < 1e-9); assert.ok(elo(1400, 1000, 0, 20, 20)[1] > 18);
+});
+test('打满局数才上榜；自己没上榜也能看到分数；自写自瞄有标注', () => {
+  const k = new Ranks(':memory:'); for (let i = 0; i < RANK.need; i++) { assert.equal(k.board(key('a'), T0 + i * 10_000).top.length, 0); const r = good(k.record([side('a', true), side(String(i))], 0, T0 + i * 10_000)); assert.equal(r.n[0], i + 1); assert.ok(r.d[0] > 0 && r.d[1] < 0); }
+  const b = k.board(key('a'), T0 + DAY); assert.equal(b.total, 1); assert.deepEqual([b.top[0].name, b.top[0].wins, b.top[0].prog, b.top[0].me, b.top[0].rank], ['选手a', RANK.need, true, true, 1]); assert.equal(b.me!.rank, 1);
+  const low = k.board(key('0'), T0 + DAY); assert.equal(low.top[0].me, undefined); assert.deepEqual([low.me!.rank, low.me!.games, low.me!.prog], [0, 1, false]); assert.equal(k.board('', T0 + DAY).me, null); assert.equal(k.board(key('z'), T0 + DAY).me, null);
+  assert.ok(!JSON.stringify(b).includes(idOf(key('a'))), '榜单里不能带出编号'); assert.equal(k.board('', T0 + 40 * DAY).total, 0, '太久没打先不显示');
+});
+test('自己打自己、没带身份码不计；和同一个人打多少局都计', () => {
+  const k = new Ranks(':memory:'); assert.ok('why' in k.record([side('a'), side('a')], 0, T0)); assert.ok('why' in k.record([side('a'), { id: '', name: 'x', prog: false }], 0, T0));
+  for (let i = 0; i < 30; i++) good(k.record(i % 2 ? [side('a'), side('b')] : [side('b'), side('a')], 0, T0 + i)); assert.deepEqual([k.board(key('a'), T0 + 99).me!.games, k.board(key('b'), T0 + 99).me!.wins], [30, 15]);
+});
+test('自写程序的标记不影响其他按键位', () => { const u = { seq: 5, mx: 1, my: 0, yaw: 0.5, pitch: 0.1, fire: true, spin: false, boost: true }; assert.equal(decodeInput(encodeInput(u)).prog, false); assert.deepEqual(decodeInput(encodeInput({ ...u, prog: true })), { ...u, prog: true }); });
+
+describe('服务器', { concurrency: true }, () => {
+  async function boot(dir: string): Promise<{ port: number; kid: ChildProcess }> {
+    const port = await new Promise<number>((r) => { const s = net.createServer().listen(0, () => { const p = (s.address() as net.AddressInfo).port; s.close(() => r(p)); }); });
+    const kid = spawn(process.execPath, ['server/index.ts', '--port', String(port)], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, TRUST_PROXY: '1', DATA_DIR: dir } }); kids.push(kid); await new Promise<void>((r) => kid.stdout!.once('data', () => r())); return { port, kid };
+  }
+  class Peer {
+    ws: WebSocket; code = ''; team = -1; ph = ''; rated: Extract<ServerMsg, { k: 'rated' }> | null = null; private seq = 0;
+    constructor(port: number, ip: string, name: string, k: string) {
+      this.ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { 'x-forwarded-for': ip } }); this.ws.on('open', () => this.send({ k: 'queue', v: PROTOCOL, name, load: DEFAULT_LOADOUT, key: k })); this.ws.on('error', () => {});
+      this.ws.on('message', (raw) => { const m = JSON.parse(String(raw)) as ServerMsg; if (m.k === 'joined') { this.code = m.code; this.team = m.team; this.send({ k: 'ready', on: true }); } else if (m.k === 's') this.ph = m.s.ph; else if (m.k === 'rated') this.rated = m; });
+    }
+    send(m: ClientMsg): void { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
+    fire(): void { this.send({ k: 'in', i: [encodeInput({ seq: ++this.seq, mx: 0, my: 0, yaw: 0, pitch: 0, fire: true, spin: false, boost: false })] }); }
+    prog(): void { this.send({ k: 'in', i: [encodeInput({ seq: ++this.seq, mx: 0, my: 0, yaw: 0, pitch: 0, fire: false, spin: false, boost: false, prog: true })] }); }
+  }
+  const board = async (port: number, k = ''): Promise<Board> => (await (await fetch(`http://127.0.0.1:${port}/leaderboard`, { headers: k ? { 'x-player': k } : {} })).json()) as Board;
+  test('中途退出算输，重启后还在；管理工具能隐藏', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rm-ranks-')); dirs.push(dir); const s = await boot(dir), a = new Peer(s.port, '1.1.1.1', '甲', key('a')), b = new Peer(s.port, '2.2.2.2', '乙', key('b'));
+    await until('开赛', () => a.ph === 'fight' && b.ph === 'fight', 14_000); a.prog(); await wait(200); b.ws.close(); await until('计分', () => a.rated, 40_000); const r = a.rated as { d: [number, number]; r: [number, number]; n: [number, number] }; assert.equal(r.d[a.team], 20); assert.equal(r.r[1 - a.team], 980); assert.equal(r.n[a.team], 1);
+    assert.deepEqual((await board(s.port)).top, []); const me = (await board(s.port, key('a'))).me!; assert.deepEqual([me.rating, me.wins, me.prog, me.name], [1020, 1, true, '甲']); assert.equal((await board(s.port, key('b'))).me!.rating, 980); a.ws.close(); s.kid.kill('SIGKILL');
+    const s2 = await boot(dir); assert.equal((await board(s2.port, key('a'))).me!.rating, 1020, '重启后成绩还在');
+    const run = (...x: string[]) => spawnSync(process.execPath, ['server/ranksadmin.ts', ...x], { env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' }); assert.match(run('list').stdout, /甲/); assert.match(run('hide', idOf(key('a'))).stdout, /已隐藏/); assert.equal(run('hide', 'nope').status, 1);
+  });
+  test('同一个网络：正常对打照常计分，有一方一枪没开的不计', async () => {
+    const s = await boot(':memory:'), pairs: { L: Peer[] }[] = []; for (const [x, y, ip] of [['c', 'd', '3.3.3.3'], ['e', 'f', '4.4.4.4']]) { const L = [x, y].map((k) => new Peer(s.port, ip, `选手${k}`, key(k))); await until('配对', () => L[0].code && L[0].code === L[1].code); pairs.push({ L }); }
+    await until('四个人都开赛', () => pairs.every((p) => p.L.every((q) => q.ph === 'fight')), 16_000); for (const p of [...pairs[0].L, pairs[1].L[0]]) p.fire(); await wait(400); for (const p of pairs) p.L[1].ws.close(); await until('结果', () => pairs.every((p) => p.L[0].rated), 40_000);
+    const [real, idle] = pairs.map((p) => p.L[0]), r = real.rated as { d: [number, number] }; assert.equal(r.d[real.team], 20, JSON.stringify(r)); assert.equal((await board(s.port, key('d'))).me!.rating, 980); assert.match((idle.rated as { why: string }).why, /一枪没开/); assert.equal((await board(s.port, key('e'))).me, null); real.ws.close(); idle.ws.close();
+  });
+  test('数据目录写不了时照常能玩，排行榜返回 503', async () => { const s = await boot('/dev/null/x'); assert.equal((await fetch(`http://127.0.0.1:${s.port}/leaderboard`)).status, 503); assert.equal((await fetch(`http://127.0.0.1:${s.port}/healthz`)).status, 200); assert.ok(!existsSync('/dev/null/x')); });
+});

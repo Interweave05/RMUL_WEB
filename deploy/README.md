@@ -4,7 +4,7 @@
 
 - **地区**：选离玩家近的，延迟直接影响手感。中国大陆的服务器绑域名要先做 ICP 备案。
 - **配置**：1 核 1 GB 可以起步。每位玩家对战时下行约 33 KB/s，首次打开要下载约 15 MB。
-- **只能跑一个实例**：房间存在内存里，不要做多副本或负载均衡。
+- **只能跑一个实例**：房间存在内存里，排行榜存在本机文件里，不要做多副本或负载均衡。
 
 ## 用 Docker（推荐）
 
@@ -36,7 +36,7 @@ Caddy 会自动申请 HTTPS 证书。打开 `https://你的域名/healthz`，看
 git pull && docker compose up -d --build
 ```
 
-更新时服务器会停止接新房间，等正在打的比赛结束再重启，最多等三分钟。
+更新时服务器会停止接新房间，等正在打的比赛结束再重启，最多等三分钟。排行榜存在 `rank_data` 数据卷里，更新不会丢；`docker compose down -v` 会把它删掉。
 
 ## 不用 Docker
 
@@ -65,11 +65,26 @@ npm ci && npm run build:public
 | `IDLE_MINUTES` | 15 | 没在比赛的房间闲置多久后解散 |
 | `DRAIN_SECONDS` | 0 | 收到停止信号后，最多等正在打的比赛多少秒。部署配置里是 170 |
 | `ALLOWED_ORIGINS` | 空 | 额外允许哪些网站连接，逗号分隔。同域名始终允许 |
+| `DATA_DIR` | 代码目录下的 `data` | 排行榜数据目录，要能写。Docker 里是 `/data`，systemd 配置里是 `/var/lib/rmul-1v1` |
 | `HOST`、`PORT` | 全部网卡、5180 | 监听地址和端口 |
 
 在线匹配建的房间也算在 `MAX_ROOMS` 里，满了就继续排队。同一来源最多有 `MAX_ROOMS_PER_IP` × 2 人同时在匹配或匹配对局里。
 
 建房和猜错房间码另有固定限速：每个来源可以连续 10 次，之后每 6 秒恢复一次。
+
+## 管理排行榜
+
+名字不合适或确认作弊时，可以把人从榜上隐藏，几秒后生效。先列出编号，再隐藏：
+
+```bash
+docker compose exec game node server/ranksadmin.ts list
+```
+
+```bash
+docker compose exec game node server/ranksadmin.ts hide 编号
+```
+
+恢复用 `show`。不用 Docker 时，加上 `DATA_DIR=/var/lib/rmul-1v1` 用 `sudo` 直接运行 `node server/ranksadmin.ts`。
 
 ## 出问题时
 
@@ -77,6 +92,7 @@ npm ci && npm run build:public
 | --- | --- |
 | 页面能开，但提示连不上联机服务 | 代理没有转发 WebSocket，或者没有传 `Host`，服务器按跨站拒绝了 |
 | 人一多就提示连接或建房太频繁 | 没设 `TRUST_PROXY=1`，或者代理没有传 `X-Forwarded-For` |
+| 排行页提示读取不到 | `DATA_DIR` 写不了，日志里会有“排行榜没有启用”。对战不受影响 |
 | 证书申请失败 | 域名还没解析到这台服务器，或者 80 端口没放行 |
 
 查看日志：

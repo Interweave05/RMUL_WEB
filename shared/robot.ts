@@ -9,6 +9,7 @@ export interface Input {
   mx: number; my: number; // 云台坐标系：前 +x，左 +y
   yaw: number; pitch: number; // 云台世界系目标角
   fire: boolean; spin: boolean; boost: boolean;
+  /** 这一步由玩家自己写的自瞄程序控制。只用来在排行榜上标注，不影响仿真 */ prog?: boolean;
 }
 export const NO_INPUT: Input = { seq: 0, mx: 0, my: 0, yaw: 0, pitch: 0, fire: false, spin: false, boost: false };
 

@@ -11,7 +11,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), kids: ChildP
 async function until(what: string, f: () => unknown, ms = 5000): Promise<void> { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) assert.fail(`等待超时：${what}`); await wait(15); } }
 async function boot(env: Record<string, string> = {}): Promise<number> {
   const port = await new Promise<number>((r) => { const s = net.createServer().listen(0, () => { const p = (s.address() as net.AddressInfo).port; s.close(() => r(p)); }); });
-  const kid = spawn(process.execPath, ['server/index.ts', '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...env } }); kids.push(kid); await new Promise<void>((r) => kid.stdout!.once('data', () => r())); return port;
+  const kid = spawn(process.execPath, ['server/index.ts', '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, DATA_DIR: ':memory:', ...env } }); kids.push(kid); await new Promise<void>((r) => kid.stdout!.once('data', () => r())); return port;
 }
 class Peer {
   ws: WebSocket; code = ''; team = -9; token = ''; quick = false; meta: Meta | null = null; ph = ''; err = ''; closed = 0; queued: Extract<ServerMsg, { k: 'queued' }> | null = null;

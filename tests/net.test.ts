@@ -32,7 +32,7 @@ const join = (code: string, name = '乙', token?: string) => new Peer({ k: 'join
 
 before(async () => {
   port = await new Promise<number>((r) => { const s = net.createServer().listen(0, () => { const p = (s.address() as net.AddressInfo).port; s.close(() => r(p)); }); });
-  srv = spawn(process.execPath, ['server/index.ts', '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  srv = spawn(process.execPath, ['server/index.ts', '--port', String(port)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, DATA_DIR: ':memory:' } });
   await new Promise<void>((r) => srv.stdout!.once('data', () => r()));
 });
 after(() => { srv.kill(); });
