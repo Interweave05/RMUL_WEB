@@ -83,10 +83,13 @@
 <tr><td><code>team</code>、<code>auto</code></td><td>0 红方，1 蓝方；是否全自动</td></tr>
 <tr><td><code>muzzle</code></td><td>设定弹速。实际每发有约 0.2 m/s 的波动</td></tr>
 <tr><td><code>camera</code></td><td><code>rate</code> 帧率，<code>latency</code> 延迟，<code>noise</code> 误差，<code>fov</code> 水平视场角，<code>range</code> 最远距离</td></tr>
-<tr><td><code>rules</code></td><td><code>time hp ammo heatLimit heatPerShot cooling fireRate muzzleLimit</code>：时长、血量、弹量、热量上限、每发热量、每秒冷却、最大弹频、弹速上限</td></tr>
-<tr><td><code>robot</code></td><td><code>pivotZ</code> 云台转轴离地高度，<code>muzzle</code> 枪口相对转轴的偏移 [前, 左, 上]，<code>armorZ armorR</code> 装甲板中心的高度和离底盘中心的距离，<code>armorW armorH</code> 装甲板宽高，<code>pitchMin pitchMax</code> 俯仰范围</td></tr>
+<tr><td><code>rules</code></td><td><code>time hp ammo heatLimit heatPerShot cooling fireRate muzzleLimit minHitSpeed</code>：时长、血量、弹量、热量上限、每发热量、每秒冷却、最大弹频、弹速上限、有效检测速度</td></tr>
+<tr><td><code>robot</code></td><td><code>pivotZ</code> 云台转轴离地高度，<code>muzzle</code> 枪口相对转轴的偏移 [前, 左, 上]，<code>armorZ armorR</code> 装甲板中心的高度和离底盘中心的距离，<code>armorW armorH</code> 装甲板宽高，<code>armorTilt</code> 装甲板上仰的角度，<code>pitchMin pitchMax</code> 俯仰范围</td></tr>
 <tr><td><code>physics</code></td><td><code>gravity</code> 重力加速度，<code>drag</code> 阻力系数，<code>spread</code> 散布（弧度，1σ）。弹速随飞行距离 d 衰减为 v·e<sup>-drag·d</sup></td></tr>
 <tr><td><code>field</code></td><td><code>half</code> 场地半边长，<code>coverHeight</code> 掩体高度，<code>covers</code> 掩体的俯视轮廓，拆成 6 个凸多边形，每个是一串 [x, y]</td></tr>
 </tbody></table></div>
+<h2>什么时候打中也不计伤</h2>
+<p>按规则手册，弹丸打到装甲板受击面时，<b>垂直于板面的速度分量</b>要大于 12 m/s（<code>rules.minHitSpeed</code>）才计伤。默认弹速、3 米外，水平方向斜过约 58° 就不计了。装甲板本身上仰 15°，算的时候要带上。</p>
+<p>贴得太近时，云台低头到 <code>pitchMin</code> 也压不到装甲板，弹丸会从板子上方飞过。</p>
 <p><a href="/">回到游戏</a></p>
 </main></body></html>

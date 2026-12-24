@@ -9,7 +9,8 @@ export const MUZZLE: V3 = [0.335, 0, 0.024];
 /** 图传镜头，pitch 坐标系 */
 export const EYE: V3 = [0.108, -0.036, 0.108];
 export const ELEV_MAX = 0.6;
-export const ELEV_MIN = -0.42;
+/** 云台最多低头 26°，取自 rm_description 的俯仰关节限位。贴得太近时枪口压不到装甲板 */
+export const ELEV_MIN = -0.457;
 
 export const MASS = 16;
 export const INERTIA = 0.52;

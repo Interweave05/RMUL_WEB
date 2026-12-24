@@ -4,13 +4,14 @@ import { collideField, collideRobots, poseOf, stepMotion, stepReferee10Hz, stepW
 import { RULESETS, type Rules } from '../shared/rules.ts';
 import { lerp, lerpAngle, wrap } from '../shared/math.ts';
 import { TICK } from '../shared/spec.ts';
-import { encodeInput, PROTOCOL, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
+import { encodeInput, PROTOCOL, SAYS, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import type { GameEvent } from '../shared/world.ts';
-import type { Level } from '../shared/ai.ts';
+import { LEVELS, type Level } from '../shared/ai.ts';
 import type { Track } from '../shared/autoaim.ts';
 import { Training, type TrainConfig } from '../shared/training.ts';
 import type { VisionConfig } from '../shared/vision.ts';
 import { playerKey, type RatedMsg } from './ranks.ts';
+import { t, tr } from './i18n.ts';
 
 export type Team = 0 | 1 | -1;
 export interface Frame { robots: [Robot, Robot]; ph: Phase; left: number; t: number; T: number }
@@ -45,7 +46,7 @@ export class LocalSession extends Session {
   readonly remote = false; match: Match; private acc = 0; private seq = 0;
   constructor(cfg: MatchConfig, me: { name: string; load: Loadout; team: 0 | 1 } | null, bots: [Level, Level]) {
     super(); this.match = new Match(cfg, (Math.random() * 2 ** 31) | 0); this.team = me ? me.team : -1;
-    for (const i of [0, 1] as const) if (me && i === me.team) this.match.join(i, me.name, me.load); else this.match.addBot(i, bots[i]); this.meta = this.match.meta;
+    for (const i of [0, 1] as const) if (me && i === me.team) this.match.join(i, me.name, me.load); else { this.match.addBot(i, bots[i]); this.match.slots[i].info.name = `AI · ${tr(LEVELS[bots[i]].name)}`; } this.meta = this.match.meta;
   }
   update(dt: number, input: InputFn): Frame | null {
     if (!this.paused) this.acc = Math.min(this.acc + dt, 0.12); const m = this.match;
@@ -71,7 +72,7 @@ export class TrainSession extends Session {
   readonly remote = false; core: Training; private acc = 0; private aiming: () => boolean;
   constructor(cfg: MatchConfig, train: TrainConfig, me: { name: string; load: Loadout }, aiming: () => boolean) {
     super(); this.team = 0; this.aiming = aiming; this.core = new Training(RULESETS[cfg.rule], train, me.load, (Math.random() * 2 ** 31) | 0);
-    const who = (name: string) => ({ name, ready: true, connected: true, bot: null }); this.meta = { cfg: { ...DEFAULT_CONFIG, rule: cfg.rule, vision: cfg.vision }, round: 1, score: [0, 0], players: [who(me.name), who('靶车')], results: [], final: null };
+    const who = (name: string) => ({ name, ready: true, connected: true, bot: null }); this.meta = { cfg: { ...DEFAULT_CONFIG, rule: cfg.rule, vision: cfg.vision }, round: 1, score: [0, 0], players: [who(me.name), who(t('靶车'))], results: [], final: null };
   }
   override get rules(): Rules { return this.core.rules; }
   setVision(v: VisionConfig): void { this.meta!.cfg.vision = v; this.onMeta(this.meta!); }
@@ -90,35 +91,36 @@ export class TrainSession extends Session {
 function seatToken(code: string, set?: string): string { try { const k = `rm-seat-${code.toUpperCase()}`; if (set) sessionStorage.setItem(k, set); return set ?? sessionStorage.getItem(k) ?? ''; } catch { return set ?? ''; } }
 
 export class RemoteSession extends Session {
-  readonly remote = true; code = ''; lan: string[] = []; spectators = 0; again: [boolean, boolean] = [false, false]; onJoined: () => void = () => {}; onError: (m: string) => void = () => {}; onRoom: () => void = () => {};
+  readonly remote = true; code = ''; lan: string[] = []; spectators = 0; again: [boolean, boolean] = [false, false]; onJoined: () => void = () => {}; onError: (m: string) => void = () => {}; onRoom: () => void = () => {}; /** 有人发了快捷短语 */ onSay: (by: 0 | 1, i: number) => void = () => {};
   /** 在线匹配：queued 不为空表示正在排队。back 表示是从散掉的房间退回队列的 */
-  queued: { n: number; full: boolean } | null = null; quick = false; /** 这局的等级分变化，打完才有 */ rated: RatedMsg | null = null; readonly since = Date.now(); onQueued: (back: string) => void = () => {}; status: 'connecting' | 'open' | 'retry' | 'closed' = 'connecting';
+  queued: { n: number; other: number; full: boolean } | null = null; /** 排队时选的是不是用自瞄 */ aim = true; quick = false; /** 这局的等级分变化，打完才有 */ rated: RatedMsg | null = null; readonly since = Date.now(); onQueued: (back: string) => void = () => {}; status: 'connecting' | 'open' | 'retry' | 'closed' = 'connecting';
   private ws!: WebSocket; private hello: () => ClientMsg; private token = ''; private seq = 0; private pending: Input[] = []; private me: Robot | null = null; private tMe = 0; private acc = 0; private out: number[][] = []; private snap: Snap | null = null; private clock = 0; private clockSet = false; private jitter = 2; private err = { x: 0, y: 0, yaw: 0 }; private prev: Robot | null = null; private round = -1; private fired = -1; private delayed: { T: number; ev: GameEvent }[] = []; private pingTimer = 0; private retries = 0; private gone = false; private name: string; private load: Loadout;
-  constructor(name: string, load: Loadout, join: { code: string } | { cfg: MatchConfig } | { queue: true }) {
-    super(); this.name = name; this.load = load; if ('code' in join) this.token = seatToken(join.code);
-    this.hello = () => ('queue' in join && !this.code ? { k: 'queue', v: PROTOCOL, name, load: this.load, key: playerKey() } : 'code' in join || this.code ? { k: 'join', v: PROTOCOL, code: this.code || (join as { code: string }).code, name, load: this.load, token: this.token || undefined, key: playerKey() } : { k: 'create', v: PROTOCOL, name, load, cfg: (join as { cfg: MatchConfig }).cfg }); this.connect();
+  constructor(name: string, load: Loadout, join: { code: string } | { cfg: MatchConfig } | { queue: true; aim: boolean }) {
+    super(); this.name = name; this.load = load; if ('queue' in join) this.aim = join.aim; if ('code' in join) this.token = seatToken(join.code);
+    this.hello = () => ('queue' in join && !this.code ? { k: 'queue', v: PROTOCOL, name, load: this.load, key: playerKey(), aim: this.aim } : 'code' in join || this.code ? { k: 'join', v: PROTOCOL, code: this.code || (join as { code: string }).code, name, load: this.load, token: this.token || undefined, key: playerKey() } : { k: 'create', v: PROTOCOL, name, load, cfg: (join as { cfg: MatchConfig }).cfg }); this.connect();
   }
   private connect(): void {
     const ws = (this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
     ws.onopen = () => { this.status = 'open'; this.send(this.hello()); this.onRoom(); };
     ws.onmessage = (e) => this.handle(JSON.parse(e.data as string) as ServerMsg);
     ws.onclose = (e) => {
-      if (this.gone) return; if (e.code === 4001) { this.status = 'closed'; this.onError('这个座位在别处重新连接了'); return; }
-      if (((this.code && this.team >= 0) || this.queued) && this.retries++ < 20) { this.status = 'retry'; if (!this.queued) this.onNote('连接中断，正在重连。比赛中按异常离线每秒扣 5% 血量'); setTimeout(() => !this.gone && this.connect(), Math.min(3000, 300 * this.retries)); } else { this.status = 'closed'; this.onError(this.code ? '与服务器的连接已断开' : '连不上联机服务。用 npm start 启动游戏后再试'); }
+      if (this.gone) return; if (e.code === 4001) { this.status = 'closed'; this.onError(t('这个座位在别处重新连接了')); return; }
+      if (((this.code && this.team >= 0) || this.queued) && this.retries++ < 20) { this.status = 'retry'; if (!this.queued) this.onNote(t('连接中断，正在重连。比赛中按异常离线每秒扣 5% 血量')); setTimeout(() => !this.gone && this.connect(), Math.min(3000, 300 * this.retries)); } else { this.status = 'closed'; this.onError(this.code ? t('与服务器的连接已断开') : t('连不上联机服务。用 npm start 启动游戏后再试')); }
       this.onRoom();
     };
   }
   private send(m: ClientMsg): void { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
   private handle(m: ServerMsg): void {
     switch (m.k) {
-      case 'joined': this.code = m.code; this.team = m.team; this.token = m.token; if (m.token) seatToken(m.code, m.token); this.lan = m.lan ?? []; this.quick = m.quick === true; this.queued = null; if (this.retries) this.onNote('已重新连接'); this.retries = 0; this.pending = []; this.me = null; this.seq += 1000; this.onJoined(); break;
-      case 'queued': { const back = !!this.code; if (back) this.forget(); this.queued = { n: m.n, full: m.full }; this.retries = 0; this.onQueued(back ? (m.again ?? '继续找对手') : ''); break; }
+      case 'joined': this.code = m.code; this.team = m.team; this.token = m.token; if (m.token) seatToken(m.code, m.token); this.lan = m.lan ?? []; this.quick = m.quick === true; this.queued = null; if (this.retries) this.onNote(t('已重新连接')); this.retries = 0; this.pending = []; this.me = null; this.seq += 1000; this.onJoined(); break;
+      case 'queued': { const back = !!this.code; if (back) this.forget(); this.queued = { n: m.n, other: m.other ?? 0, full: m.full }; this.retries = 0; this.onQueued(back ? (m.again ? tr(m.again) : t('继续找对手')) : ''); break; }
       case 'meta': this.meta = m.m; this.spectators = m.spectators; if (!m.m.final) this.rated = null; if (!m.m.final || m.m.players.some((p) => !p.connected)) this.again = [false, false]; this.onMeta(m.m); break;
       case 's': this.onSnap(m.s); break;
       case 'pong': this.ping += (performance.now() - m.c - this.ping) * (this.ping ? 0.2 : 1); break;
       case 'rematch': this.again[m.by] = true; this.onRoom(); break;
       case 'rated': this.rated = m; this.onRoom(); break;
-      case 'err': this.onError(m.m); break;
+      case 'say': if (SAYS[m.i]) this.onSay(m.by, m.i); break;
+      case 'err': this.onError(tr(m.m)); break;
     }
   }
   /** 房间散了、回到队列：清掉上一个房间的状态 */
@@ -162,6 +164,7 @@ export class RemoteSession extends Session {
   ready(on: boolean): void { this.send({ k: 'ready', on }); }
   setLoad(l: Loadout): void { this.load = l; this.send({ k: 'load', load: l }); }
   rematch(): void { this.send({ k: 'rematch' }); }
+  say(i: number): void { this.send({ k: 'say', i }); }
   close(): void { this.gone = true; this.ws.close(1000); }
   /** 已经排了多久，m:ss */
   get waited(): string { const n = Math.floor((Date.now() - this.since) / 1000); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; }

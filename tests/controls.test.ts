@@ -25,6 +25,7 @@ test('火控开着：没看到或还在识别时不开火，锁定后能打中�
 test('松开右键、关掉火控、房间不允许自瞄时，左键照常开火', () => {
   for (const set of [{ aimHeld: false }, { aimHeld: true, gate: false }, { aimHeld: true, assist: false }]) { const s = scene(Math.PI); Object.assign(s.c, { fire: true }, set); assert.equal(fired(s, 0.5), 60, JSON.stringify(set)); assert.ok(s.a.shots >= 5); }
 });
+test('不允许自瞄的对局，按住右键不会动云台，也不影响手动开火', () => { const s = scene(0.3); Object.assign(s.c, { assist: false, aimHeld: true, fire: true }); const u = s.run(1); assert.ok(Math.abs(u.yaw - 0.3) < 1e-9 && !s.c.aiming && u.fire); });
 test('灵敏度和 CS2 一致：1.25 时 3273 个计数转 90°，猛甩不会反向', () => {
   const s = scene(); s.c.sens = 1.25; s.run(0.05); on.mousemove({ movementX: -3273, movementY: 0 }); s.run(1); assert.ok(Math.abs(s.a.gy - Math.PI / 2) < 0.002, `${s.a.gy}`);
   on.mousemove({ movementX: 7273, movementY: 0 }); let low = 9; s.run(0.05, () => { low = Math.min(low, s.a.gyv); }); assert.ok(low < 0 && s.a.gyv < 0, '一次甩 200° 仍然往右转');

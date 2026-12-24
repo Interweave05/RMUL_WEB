@@ -74,7 +74,7 @@ npm ci && npm run build:public
 
 ## 管理排行榜
 
-名字不合适或确认作弊时，可以把人从榜上隐藏，几秒后生效。先列出编号，再隐藏：
+排行榜有“使用自瞄”和“不使用自瞄”两个，`list` 会都列出来。名字不合适或确认作弊时，可以把人隐藏，两个榜同时生效，要等几秒。先列出编号，再隐藏：
 
 ```bash
 docker compose exec game node server/ranksadmin.ts list

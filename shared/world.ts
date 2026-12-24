@@ -1,5 +1,5 @@
 /** 单局世界：两台机器人 + 弹丸 + 裁判系统。固定 120Hz。 */
-import { clamp, dot3, type V3 } from './math.ts';
+import { clamp, dot3, lerpAngle, type V3 } from './math.ts';
 import { STARTS, traceField } from './field.ts';
 import * as S from './spec.ts';
 import {
@@ -91,7 +91,7 @@ export class World {
       }
       if (hit) {
         const at: V3 = [p[0] + (q[0] - p[0]) * hit.t, p[1] + (q[1] - p[1]) * hit.t, p[2] + (q[2] - p[2]) * hit.t];
-        this.bulletHit(b, who, hit, at, t);
+        this.bulletHit(b, who, hit, at, t, lerpAngle(prev[who].yaw, this.robots[who].yaw, hit.t));
         const n = hit.n, vn = dot3(b.v, n); for (let i = 0; i < 3; i++) b.v[i] = (b.v[i] - vn * n[i]) * 0.72 - vn * n[i] * 0.5;
         b.p = [at[0] + n[0] * 0.004, at[1] + n[1] * 0.004, at[2] + n[2] * 0.004];
       } else if (f) {
@@ -104,14 +104,14 @@ export class World {
     this.balls = keep;
   }
 
-  private bulletHit(b: Ball, who: Team, h: NonNullable<ReturnType<typeof traceRobot>>, at: V3, t: number): void {
+  private bulletHit(b: Ball, who: Team, h: NonNullable<ReturnType<typeof traceRobot>>, at: V3, t: number, yaw: number): void {
     const r = this.robots[who]; let ok = false, vn = 0;
     if (h.part === 'armor' && h.face) {
-      const n = armorNormal(r.yaw, h.armor);
-      const a = r.yaw + (h.armor * Math.PI) / 2; // 装甲板自身速度
+      const n = armorNormal(yaw, h.armor); // 用碰到那一刻的朝向：小陀螺一步能转近 5 度
+      const a = yaw + (h.armor * Math.PI) / 2; // 装甲板自身速度
       const ax = r.vx - r.w * S.ARMOR_R * Math.sin(a), ay = r.vy + r.w * S.ARMOR_R * Math.cos(a);
       vn = -((b.v[0] - ax) * n[0] + (b.v[1] - ay) * n[1] + b.v[2] * n[2]);
-      if (vn > this.rules.minHitSpeed && t - this.lastHit[who][h.armor] >= this.rules.armorInterval && r.hp > 0 && !r.offline) {
+      if (vn > this.rules.minHitSpeed && t - this.lastHit[who][h.armor] >= this.rules.armorInterval - 1e-6 && r.hp > 0 && !r.offline) {
         ok = true; this.lastHit[who][h.armor] = t;
       }
     }

@@ -159,7 +159,9 @@ export function stepWeapon(r: Robot, u: Input, t: number, rules: Rules, load: Lo
   // 炮口随车体与云台运动的牵连速度
   const lever = Math.cos(r.gp) * S.MUZZLE[0];
   const v: V3 = [d[0] / l * speed + r.vx + m.side[0] * r.gyv * lever, d[1] / l * speed + r.vy + m.side[1] * r.gyv * lever, d[2] / l * speed + r.gpv * lever];
-  r.shots++; r.ammo--; r.nextFire = Math.max(r.nextFire + 1 / S.FIRE_RATE, t + 0.6 / S.FIRE_RATE);
+  r.shots++; r.ammo--;
+  // 连发时接着上一发的节拍，停过再打就从这一发重新计。不能让头两发挨得更近，否则会撞上装甲模块 50ms 的检测间隔，第二发白打
+  r.nextFire = (t - r.nextFire < S.TICK * 1.5 ? r.nextFire : t) + 1 / S.FIRE_RATE;
   if (r.firstShot < 0) r.firstShot = t;
   r.heat += rules.heatPerShot;
   if (r.heat >= rules.heatLimit + rules.heatHardMargin) r.heatLock = 2;

@@ -1,3 +1,4 @@
+import { lang } from './i18n.ts';
 /** 全部实时合成，无采样素材：摩擦轮啸叫、发射、装甲命中、弹丸落地、电机、现场底噪、裁判语音（浏览器 TTS） */
 export class Audio {
   ctx: AudioContext | null = null; private master!: GainNode; private comp!: DynamicsCompressorNode; private rev!: ConvolverNode; private noise!: AudioBuffer; private motors: { o: OscillatorNode[]; g: GainNode; p: PannerNode; f: BiquadFilterNode; fr: OscillatorNode; fg: GainNode }[] = []; private crowdG!: GainNode; private lastTick = 0;
@@ -26,8 +27,13 @@ export class Audio {
   tick(p: [number, number, number], s: number): void { const n = performance.now(); if (n - this.lastTick < 9) return; this.lastTick = n; this.burst(p, 1700 + Math.random() * 1600, 3, 0.028, Math.min(0.26, 0.02 + s * 0.012), 'bandpass', 0.25); }
   bump(p: [number, number, number], s: number): void { this.burst(p, 240, 0.8, 0.16, Math.min(0.8, s * 0.32), 'lowpass'); this.tone(p, 130, 60, 0.14, Math.min(0.5, s * 0.2)); }
   confirm(): void { this.tone(null, 1760, 1760, 0.045, 0.10, 'sine', 0); this.tone(null, 2640, 2640, 0.06, 0.07, 'sine', 0, 0.035); }
+  chat(): void { this.tone(null, 784, 784, 0.05, 0.07, 'sine', 0); this.tone(null, 1175, 1175, 0.08, 0.06, 'sine', 0, 0.05); }
   beep(hi = false): void { this.tone(null, hi ? 1320 : 880, hi ? 1320 : 880, hi ? 0.5 : 0.13, 0.22, 'square', 0.35); }
   warn(): void { for (let i = 0; i < 3; i++) this.tone(null, 760, 520, 0.12, 0.16, 'sawtooth', 0.2, i * 0.15); }
   down(p: [number, number, number]): void { this.tone(p, 520, 38, 0.9, 0.5, 'sawtooth', 0.7); this.burst(p, 700, 0.6, 0.5, 0.5, 'lowpass', 0.7); }
-  say(text: string): void { if (!this.voice || !('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'zh-CN'; u.rate = 1.12; u.volume = Math.min(1, this.volume); const v = speechSynthesis.getVoices().filter((q) => q.lang.replace('_', '-').startsWith('zh-CN')); if (v[0]) u.voice = v.find((q) => /Ting|婷|Li-?Mu|Yu-?shu/i.test(q.name)) ?? v[0]; speechSynthesis.cancel(); speechSynthesis.speak(u); }
+  say(text: string): void {
+    if (!this.voice || !('speechSynthesis' in window)) return; const tag = lang === 'zh' ? 'zh-CN' : 'en-US', u = new SpeechSynthesisUtterance(text); u.lang = tag; u.rate = 1.12; u.volume = Math.min(1, this.volume);
+    const all = speechSynthesis.getVoices().map((q) => ({ q, l: q.lang.replace('_', '-') })), v = [...all.filter((x) => x.l === tag), ...all.filter((x) => x.l !== tag && x.l.startsWith(tag.slice(0, 2)) && lang !== 'zh')].map((x) => x.q);
+    if (v[0]) u.voice = v.find((q) => (lang === 'zh' ? /Ting|婷|Li-?Mu|Yu-?shu/i : /Samantha|Google US|Aria|Jenny|Zira/i).test(q.name)) ?? v[0]; speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
 }

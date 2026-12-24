@@ -95,10 +95,10 @@ export class Vision {
 
 /** 玩家的自瞄。相机一直在跑，按住右键才接管云台 */
 export class AutoAim {
-  vision: Vision; private seed: number; private key = ''; private hook: ((f: VisionFrame) => void) | null = null;
+  vision: Vision; private seed: number; private key = ''; private hook: ((f: VisionFrame) => void) | null = null; private armor = -1;
   constructor(seed = 991, cfg: VisionConfig = DEFAULT_VISION) { this.seed = seed; this.vision = new Vision(cameraOf(cfg), seed); this.key = JSON.stringify(cfg); }
   configure(cfg: VisionConfig): void { const k = JSON.stringify(cfg); if (k !== this.key) { this.key = k; this.vision = new Vision(cameraOf(cfg), this.seed); this.vision.onFrame = this.hook; } }
   onFrame(f: ((f: VisionFrame) => void) | null): void { this.hook = this.vision.onFrame = f; }
-  reset(): void { this.vision.reset(); }
-  step(me: Robot, en: Track, lit: boolean, now: number, muzzle: number): Aim | null { this.vision.step(me, en, lit, now); const tr = this.vision.track; return tr && solveAim(me, tr, now, muzzle); }
+  reset(): void { this.vision.reset(); this.armor = -1; }
+  step(me: Robot, en: Track, lit: boolean, now: number, muzzle: number): Aim | null { this.vision.step(me, en, lit, now); const tr = this.vision.track, a = tr && solveAim(me, tr, now, muzzle, 1, 0, this.armor); this.armor = a ? a.armor : -1; return a; }
 }

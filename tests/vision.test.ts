@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { observe } from '../shared/autoaim.ts';
 import { DEFAULT_CONFIG } from '../shared/match.ts';
 import { MOTIONS, shootRange } from '../shared/range.ts';
-import { DEFAULT_LOADOUT } from '../shared/robot.ts';
+import { DEFAULT_LOADOUT, NO_INPUT } from '../shared/robot.ts';
 import { RULESETS } from '../shared/rules.ts';
-import { cameraOf, cleanVision, DEFAULT_VISION, Vision, VISION_LIMITS, type VisionConfig } from '../shared/vision.ts';
+import { AutoAim, cameraOf, cleanVision, DEFAULT_VISION, Vision, VISION_LIMITS, type VisionConfig } from '../shared/vision.ts';
 import { World } from '../shared/world.ts';
 import { novice } from '../tools/bench_aim.ts';
 
@@ -41,4 +41,13 @@ test('联机延迟高、丢失超时调得短时，仍能正常锁定和判断�
   const s = scene({ timeout: 0.05 }); const v = new Vision(cameraOf({ ...DEFAULT_VISION, timeout: 0.05 }), 2); const lag = 0.2, buf: ReturnType<typeof observe>[] = []; let t = 0;
   const run = (sec: number) => { for (let i = 0; i < Math.round(sec / DT); i++) { t += DT; buf.push(observe(s.b, t)); if (buf[0].t <= t - lag) { while (buf.length > 1 && buf[1].t <= t - lag) buf.shift(); v.step(s.a, buf[0], true, t); } } };
   run(1); assert.equal(v.state, 'tracking', '200 毫秒延迟下能锁定'); s.a.gy = Math.PI; run(0.3); assert.equal(v.state, 'none', '真的看不到时照样丢失');
+});
+
+test('对手棱角朝着自己时，自瞄照样开火，不在两块板之间来回跳', () => {
+  for (const dist of [1, 1.5, 2]) {
+    const w = new World(RULESETS['2027'], [DEFAULT_LOADOUT, DEFAULT_LOADOUT], 5, false); w.start(); const [a, b] = w.robots, auto = new AutoAim(7); let shots = 0, hits = 0, swaps = 0, last = -1; Object.assign(a, { yaw: 0, gy: 0 }); b.gy = Math.PI;
+    const place = () => { Object.assign(a, { x: -dist / 2, y: 2.1, vx: 0, vy: 0, heat: 0, ammo: 200 }); Object.assign(b, { x: dist / 2, y: 2.1, yaw: (Math.PI * 5) / 4, vx: 0, vy: 0, w: 0, hp: 200 }); }; place();
+    for (let i = 0; i < 600; i++) { const s = auto.step(a, observe(b, w.t), true, w.t, 23.8); if (s) { if (last >= 0 && s.armor !== last) swaps++; last = s.armor; } w.step([{ ...NO_INPUT, yaw: s?.yaw ?? 0, pitch: s?.pitch ?? 0, fire: !!s?.fire }, { ...NO_INPUT, yaw: Math.PI }]); for (const e of w.events.splice(0)) { if (e.e === 'shot' && e.team === 0) shots++; if (e.e === 'hit' && e.ok && e.team === 1) hits++; } place(); }
+    assert.ok(shots > 40 && hits > shots * 0.85 && swaps < 6, `${dist} 米：${hits}/${shots}，换板 ${swaps} 次`);
+  }
 });

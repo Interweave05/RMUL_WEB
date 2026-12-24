@@ -1,5 +1,6 @@
 /** 场馆 LED 大屏与侧屏：实时比分、血量、倒计时。单独 LED 像素着色 */
 import * as THREE from 'three';
+import { t } from '../i18n.ts';
 
 const FS = 'uniform sampler2D map; uniform vec2 px; uniform float gain; varying vec2 vUv; void main(){ vec2 g=vUv*px; vec2 c=(floor(g)+.5)/px; vec3 k=texture2D(map,c).rgb; k=k*k; vec2 d=abs(fract(g)-.5); float w=fwidth(g.x); float led=mix(1.-smoothstep(.26,.46,max(d.x,d.y))*.85,.72,smoothstep(.25,.8,w)); gl_FragColor=vec4(k*led*gain+vec3(.0035),1.); }';
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }';
@@ -24,7 +25,7 @@ export class ScreenBoard {
       g.fillStyle = '#f2c230'; for (let k = 0; k < s.score[i]; k++) g.fillRect(i ? W - 60 - 44 - k * 56 : 60 + k * 56, 402, 44, 14);
     }
     this.t1.needsUpdate = true;
-    const h = this.c2.getContext('2d')!; const w2 = 768, h2 = 435; h.fillStyle = '#121417'; h.fillRect(0, 0, w2, h2); h.fillStyle = '#f2c230'; h.fillRect(0, 0, w2, 10); h.fillRect(0, h2 - 10, w2, 10); h.textAlign = 'center'; h.textBaseline = 'middle'; h.fillStyle = '#f6f4ee'; h.font = `120px ${Z}`; h.fillText('步兵对抗赛', w2 / 2, 150); h.font = `150px ${D}`; h.fillStyle = '#ff5a3c'; h.fillText(String(s.score[0]), w2 / 2 - 130, 310); h.fillStyle = '#f6f4ee'; h.fillText(':', w2 / 2, 300); h.fillStyle = '#4d9bff'; h.fillText(String(s.score[1]), w2 / 2 + 130, 310); this.t2.needsUpdate = true;
+    const h = this.c2.getContext('2d')!; const w2 = 768, h2 = 435; h.fillStyle = '#121417'; h.fillRect(0, 0, w2, h2); h.fillStyle = '#f2c230'; h.fillRect(0, 0, w2, 10); h.fillRect(0, h2 - 10, w2, 10); h.textAlign = 'center'; h.textBaseline = 'middle'; h.fillStyle = '#f6f4ee'; h.font = `120px ${Z}`; h.fillText(t('步兵对抗赛'), w2 / 2, 150); h.font = `150px ${D}`; h.fillStyle = '#ff5a3c'; h.fillText(String(s.score[0]), w2 / 2 - 130, 310); h.fillStyle = '#f6f4ee'; h.fillText(':', w2 / 2, 300); h.fillStyle = '#4d9bff'; h.fillText(String(s.score[1]), w2 / 2 + 130, 310); this.t2.needsUpdate = true;
   }
   refresh(): void { this.last = ''; }
 }

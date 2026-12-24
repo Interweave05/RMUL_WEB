@@ -84,9 +84,40 @@ test('异常离线每秒扣 5% 上限血量且不受弹丸伤害', () => {
 });
 
 test('自瞄从贴脸到全场距离都打得准，且不会抬头', () => {
-  for (const d of [0.72, 0.85, 1.2, 2, 3, 3.8]) {
+  for (const d of [0.6, 0.72, 0.85, 1.2, 2, 3, 3.8]) {
     const w = make(); const [a, b] = w.robots; Object.assign(a, { x: -1.9, y: 1.9, yaw: 0, gy: 0 }); Object.assign(b, { x: -1.9 + d, y: 1.9, yaw: 0, gy: Math.PI }); let top = -9;
     const ev: GameEvent[] = []; for (let i = 0; i < 1.5 / S.TICK; i++) { const s = solveAim(a, observe(b, w.t), w.t, w.load[0].muzzle); top = Math.max(top, s.pitch); w.step([inp({ yaw: s.yaw, pitch: s.pitch, fire: s.fire }), inp({ yaw: Math.PI })]); ev.push(...w.events.splice(0)); }
-    const ok = ev.filter((e) => e.e === 'hit' && e.ok).length, n = a.shots; assert.ok(top < 0.05, `${d} m 仰角 ${top.toFixed(2)}`); if (d > 0.8) assert.ok(n >= 4 && ok / n >= 0.6, `${d} m 命中 ${ok}/${n}`); else assert.equal(n, 0, '俯角 24° 压不到贴脸的装甲，不该空打');
+    const ok = ev.filter((e) => e.e === 'hit' && e.ok).length, n = a.shots; assert.ok(top < 0.05, `${d} m 仰角 ${top.toFixed(2)}`); if (d > 0.7) assert.ok(n >= 4 && ok / n >= 0.6, `${d} m 命中 ${ok}/${n}`); else assert.equal(n, 0, '俯角 26° 压不到贴脸的装甲，不该空打');
   }
+});
+
+/** 从 dist 米外的枪口高度，对准最正的那块装甲板中心打一发。turn 是板子水平方向斜了多少度，limit 表示受云台俯仰限位约束 */
+function one(dist: number, turn: number, o: { limit?: boolean; w?: number; back?: number } = {}): (GameEvent & { e: 'hit' }) & { yaw0: number; yaw1: number } | undefined {
+  const w = make(); const [a, b] = w.robots, th = Math.PI + (turn * Math.PI) / 180; const T = [dist + S.ARMOR_R * Math.cos(th), S.ARMOR_R * Math.sin(th)], L = Math.hypot(T[0], T[1]), yaw = Math.atan2(T[1], T[0]); let p = Math.atan2(S.ARMOR_Z - S.PIVOT_Z + 4.9 * (L / 23.8) ** 2, L) - Math.asin(S.MUZZLE[2] / L); if (o.limit) p = Math.max(p, S.ELEV_MIN);
+  const flat = Math.cos(p) * S.MUZZLE[0] - Math.sin(p) * S.MUZZLE[2], from: [number, number, number] = [flat * Math.cos(yaw) - 1.5, 2 + flat * Math.sin(yaw), S.PIVOT_Z + Math.sin(p) * S.MUZZLE[0] + Math.cos(p) * S.MUZZLE[2]]; Object.assign(a, { x: -1.5, y: 2, gy: yaw }); Object.assign(b, { x: dist - 1.5, y: 2, yaw: th, w: o.w ?? 0, gy: th }); // 云台和车头同向，底盘跟随就不会把车转走
+  w.balls = [{ shot: { id: 9, team: 0, t: 0, p: from, v: [0, 0, 0], speed: 23.8 } as never, p: from, v: [23.8 * Math.cos(p) * Math.cos(yaw), 23.8 * Math.cos(p) * Math.sin(yaw), 23.8 * Math.sin(p)] }];
+  if (o.back) { const c = w.balls[0]; c.p = c.p.map((x, i) => x - (c.v[i] / 23.8) * o.back!) as [number, number, number]; }
+  for (let i = 0; i < 40; i++) { const yaw0 = b.yaw; w.step([NO_INPUT, inp({ yaw: th, spin: !!o.w })]); const e = w.events.find((q) => q.e === 'hit'); if (e) return { ...e, yaw0, yaw1: b.yaw } as never; }
+}
+test('3.3.1.1 装甲板按法向速度判定：斜到一定角度就不计伤，和弹速、距离有关', () => {
+  // 车转过 t 度时，弹道和板面法线的夹角还要加上枪口到板子的偏角，3 米处转 50 度约合 54 度
+  for (const t of [0, 30, 45, 50, -50]) assert.ok(one(3, t)?.ok, `3 米斜 ${t} 度应该计伤`); for (const t of [62, 70, -62]) { const h = one(3, t)!; assert.ok(h.armor >= 0 && !h.ok && h.vn <= 12 && h.vn > 0, `3 米斜 ${t} 度法向速度 ${h.vn}`); }
+  for (const t of [0, 20, 50]) { const h = one(1.2, t)!, L = 1.2 - S.ARMOR_R; near(h.vn, 23.8 * Math.cos(((t + (Math.atan2(S.ARMOR_R * Math.sin((t * Math.PI) / 180), L) * 180) / Math.PI) * Math.PI) / 180), 1.6, `斜 ${t} 度的法向速度`); }
+});
+test('贴得太近：正面压不下枪口，棱角对着时两块板都太斜；拉开一点就能打中', () => {
+  const h = one(0.6, 0, { limit: true })!; assert.equal(h.armor, -1, '从板子上方飞过，打在车身上'); assert.ok(one(0.6, 0)?.ok, '如果枪口压得下去就能打中，说明只是限位的原因'); assert.ok(one(0.68, 0, { limit: true })?.ok); assert.ok(!one(0.66, 45)!.ok && one(0.66, 45)!.vn < 12); assert.ok(one(0.85, 45, { limit: true })?.ok);
+});
+test('小陀螺：法向按弹丸碰到那一刻的板面朝向算，不是这一步结束时的', () => {
+  // 弹丸起点一点点往后挪，碰到板子的时刻就在同一个物理步里一点点变；一步能转近 5 度，法向速度应该跟着连续变化
+  const v: number[] = []; for (let back = 0; back < 0.19; back += 0.02) { const h = one(0.9, 30, { w: 10, back })!; assert.equal(h.armor, 0); v.push(h.vn); }
+  assert.ok(new Set(v.map((x) => x.toFixed(1))).size >= 7, v.map((x) => x.toFixed(2)).join(' ')); assert.ok(Math.max(...v) - Math.min(...v) > 1);
+});
+test('点射和连发的间隔一样，停过再打也不会有一发撞上 50ms 检测间隔白打', () => {
+  const w = make(), [a, b] = w.robots; const yaw = 0, pitch = Math.atan2(S.ARMOR_Z - S.PIVOT_Z + 0.05, 2.2 - S.ARMOR_R); const at: number[] = []; let hit = 0, ok = 0;
+  for (let i = 0; i < 120 * 12; i++) {
+    Object.assign(a, { x: -1.1, y: 2, vx: 0, vy: 0, heat: 0, heatLock: 0, speedLock: 0, gy: yaw, gp: pitch }); Object.assign(b, { x: 1.1, y: 2, vx: 0, vy: 0, w: 0, yaw: Math.PI, gy: Math.PI, hp: 200 });
+    // 每 0.6 秒按住 0.3 秒，按下的时刻错开
+    w.step([inp({ yaw, pitch, fire: (i + Math.floor(i / 72)) % 72 < 36 }), inp({ yaw: Math.PI })]); for (const e of w.events) { if (e.e === 'shot' && e.team === 0) at.push(e.t); if (e.e === 'hit' && e.team === 1 && e.armor >= 0 && e.vn > 12) { hit++; if (e.ok) ok++; } } w.events = [];
+  }
+  const gaps = at.slice(1).map((t, i) => t - at[i]); assert.ok(at.length > 60 && Math.min(...gaps) > 0.074, `最短间隔 ${Math.min(...gaps)}`); assert.ok(hit > 60, `只打中 ${hit}`); assert.equal(ok, hit);
 });

@@ -23,7 +23,7 @@ function aim(s) {
   for (const f of s.frames) track(f);
   if (!tr || tr.n < 5 || s.t - tr.t > 0.3) return null;   // 没有目标
   const me = s.me;
-  let time = Math.hypot(tr.x - me.x, tr.y - me.y) / muzzle, yaw = 0, pitch = 0, face = 0, dist = 1;
+  let time = Math.hypot(tr.x - me.x, tr.y - me.y) / muzzle, yaw = 0, pitch = 0, face = 0, dist = 1, hit = 0;
   for (let i = 0; i < 4; i++) {                            // 飞行时间和落点互相影响，迭代几次
     const T = s.t - tr.t + s.delay + time;                 // 识别延迟 + 指令延迟 + 飞行时间
     const cx = tr.x + tr.vx * T, cy = tr.y + tr.vy * T, body = tr.yaw + tr.w * T;
@@ -38,8 +38,10 @@ function aim(s) {
     yaw = Math.atan2(py - me.y, px - me.x);
     pitch = Math.atan2(h + drop, dist) - Math.asin(R.muzzle[2] / L);                      // 枪管比转轴高一点
     face = Math.cos(wrap(plate - yaw - Math.PI));
+    // 打到板面时的法向速度，太斜就不计伤
+    hit = muzzle * Math.exp(-W.drag * path) * (Math.cos(pitch) * face * Math.cos(R.armorTilt) - Math.sin(pitch) * Math.sin(R.armorTilt));
   }
   const okYaw = Math.abs(wrap(yaw - me.gimbalYaw)) < (R.armorW * 0.4 * face) / dist;
   const okPitch = Math.abs(pitch - me.gimbalPitch) < (R.armorH * 0.4) / dist;
-  return { yaw, pitch, fire: face > 0.62 && okYaw && okPitch };
+  return { yaw, pitch, fire: hit > info.rules.minHitSpeed + 0.6 && okYaw && okPitch };
 }

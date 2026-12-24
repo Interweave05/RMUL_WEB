@@ -26,6 +26,7 @@ class Aimer:
 
     def __init__(self, info):
         self.R, self.W, self.v = info["robot"], info["physics"], info["muzzle"]
+        self.need = info["rules"]["minHitSpeed"] + 0.6  # 法向速度要超过它才计伤，留一点余量
         self.tr = None  # 跟踪状态：t, x, y, vx, vy, yaw, w, n
 
     def track(self, f):
@@ -63,9 +64,12 @@ class Aimer:
             yaw = math.atan2(py - me["y"], px - me["x"])
             pitch = math.atan2(h + 0.5 * W["gravity"] * time * time, dist) - math.asin(R["muzzle"][2] / L)
             face = math.cos(wrap(plate - yaw - math.pi))
+            # 打到板面时的法向速度，太斜就不计伤
+            hit = v * math.exp(-W["drag"] * (L - R["muzzle"][0])) * (
+                math.cos(pitch) * face * math.cos(R["armorTilt"]) - math.sin(pitch) * math.sin(R["armorTilt"]))
         ok = (abs(wrap(yaw - me["gimbalYaw"])) < R["armorW"] * 0.4 * face / dist
               and abs(pitch - me["gimbalPitch"]) < R["armorH"] * 0.4 / dist)
-        return {"yaw": yaw, "pitch": pitch, "fire": face > 0.62 and ok}
+        return {"yaw": yaw, "pitch": pitch, "fire": hit > self.need and ok}
 
 
 # ---------------------------------------------------------------- 以下是 WebSocket 收发，不用改

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Auto-aim API - Infantry 1v1</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#121417;color:#f3f1ea;font:16px/1.7 system-ui,-apple-system,'Segoe UI',sans-serif}main{max-width:820px;margin:0 auto;padding:40px 20px 80px}h1{font-size:34px;line-height:1.2;margin:0 0 12px}h2{font-size:23px;margin:44px 0 10px;padding-top:14px;border-top:2px solid rgba(243,241,234,.16)}p,li{text-wrap:pretty}a{color:#f2c230}code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:rgba(243,241,234,.09);padding:1px 5px}pre{background:#0a0b0d;padding:14px 16px;overflow:auto;border-left:3px solid #f2c230}pre code{background:none;padding:0}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:7px 14px 7px 0;border-bottom:1px solid rgba(243,241,234,.16);vertical-align:top}th{color:#a9aaa6;font-weight:500}td:first-child{white-space:nowrap}
+</style></head><body><main>
+<h1>Auto-aim API</h1>
+<p>You can replace the built-in auto-aim with your own in training, against AI and online. Your code only runs on your computer and is never uploaded.</p>
+<p>In Setup or Training, click “Use your own auto-aim”. There are two sources:</p>
+<ul>
+<li><b>Page script</b>: write JavaScript right on the page. It runs in a sandbox with no network access and cannot read this site's data.</li>
+<li><b>Local program</b>: run a WebSocket server on your computer in any language, and the page connects to it. You can start from the <a href="/aim/example.en.py" download="example.py">Python example</a>, which only uses the standard library.</li>
+</ul>
+<p>By default the program controls the gimbal only while you hold right click, and left click decides whether to fire. With “Fire control” on, the program has to agree before a shot goes out. With “Full auto” on, no keys are needed, and the program can drive and spin too.</p>
+
+<h2>One question, one answer</h2>
+<p>During a match or training, the game sends one state per rendered frame. Your program replies with one command, which takes effect on the next frame. There are only three rules:</p>
+<ul>
+<li>Reply to every state. Without a target, reply <code>{}</code>, or return <code>null</code> from a script. The next state is not sent until the last one is answered, so slow code lowers the rate but never builds up a backlog.</li>
+<li>If there is no new command for 150 ms, control falls back to mouse and keyboard. If a local program does not answer within 250 ms, another state is sent.</li>
+<li>A script that does not return within 1.5 s is stopped and restarted next round.</li>
+</ul>
+
+<h2>Page script</h2>
+<p>Write a function <code>aim(s)</code>. It takes the current state and returns a command. Top-level code runs once at the start of each round and can use <code>info</code> (opening info) and <code>log(...)</code> (output appears below the editor).</p>
+<pre><code>function aim(s) {
+  const f = s.frames.at(-1);          // latest detection
+  if (!f) return null;
+  const a = f.armors[0];              // aim straight at the first visible plate
+  return {
+    yaw: Math.atan2(a.y - s.me.y, a.x - s.me.x),
+    pitch: Math.atan2(a.z - info.robot.pivotZ, Math.hypot(a.x - s.me.x, a.y - s.me.y)),
+    fire: true,
+  };
+}</code></pre>
+<p>This has no filtering, lead or drop compensation, and may miss even a still target. The default example in the editor does all of that.</p>
+
+<h2>Local program</h2>
+<p>Run a WebSocket server at <code>127.0.0.1:9600</code>. You can use another port and enter the matching address in the panel. Messages are JSON text both ways:</p>
+<ul>
+<li>At the start of each round you receive <code>{"type":"hello", …opening info}</code>. No reply is needed. Clear any previous track.</li>
+<li>Every frame you receive <code>{"type":"state", …state}</code>. Reply with a command, such as <code>{"yaw":0.52,"pitch":-0.08,"fire":true}</code>.</li>
+<li>To show a log line in the panel, send <code>{"log":"text"}</code>. It does not count as a reply.</li>
+</ul>
+<p>Chrome asks once whether the page may access programs on this device. Allow it. Safari does not let pages reach local programs, so use Chrome or Edge.</p>
+
+<h2>Coordinates and units</h2>
+<p>The origin is the center of the arena and z points up. Lengths are in meters, angles in radians, times in seconds. Red starts at (-2, 2) and Blue at (2, -2). Yaw is counterclockwise from the x axis and pitch is positive upwards. Both are absolute angles relative to the arena, like a gimbal IMU reading.</p>
+
+<h2>State</h2>
+<div class="scroll"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>t</code>, <code>left</code></td><td>Time elapsed in this round, time left</td></tr>
+<tr><td><code>delay</code></td><td>Command delay: the average time from this state to your command taking effect. It grows as the frame rate drops. Add it to your prediction</td></tr>
+<tr><td><code>active</code></td><td>Whether the program is in control. It is false while right click is up. States are still sent then, so you can track ahead of time</td></tr>
+<tr><td><code>fire</code></td><td>Whether the player is holding left click</td></tr>
+<tr><td><code>muzzle</code></td><td>Set muzzle speed, m/s</td></tr>
+<tr><td><code>me.x y yaw vx vy w</code></td><td>Your own chassis position, heading, velocity and spin, without error</td></tr>
+<tr><td><code>me.gimbalYaw gimbalPitch</code></td><td>Current gimbal angles. The gimbal has inertia and lags behind commands</td></tr>
+<tr><td><code>me.hp heat ammo cap</code></td><td>HP, barrel heat, projectiles left, supercapacitor energy (J)</td></tr>
+<tr><td><code>me.locked powered</code></td><td>Whether the launcher is locked, whether the chassis has power</td></tr>
+<tr><td><code>enemy.id hp</code></td><td>Opponent id and HP. The id changes when a training target moves to a new spot. Clear the track then</td></tr>
+<tr><td><code>frames</code></td><td>Detections that came out since the last state, in time order. May be empty</td></tr>
+</tbody></table></div>
+<p>Each detection frame:</p>
+<div class="scroll"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>t</code></td><td>Camera exposure time, on the same clock as <code>t</code> in the state. The difference is the delay</td></tr>
+<tr><td><code>x y yaw</code></td><td>Center and heading of the opponent chassis, with error</td></tr>
+<tr><td><code>armors</code></td><td>Visible armor plates, each with <code>id x y z yaw</code>. <code>yaw</code> is the direction the plate faces. <code>id</code> runs from 0 to 3, counterclockwise</td></tr>
+</tbody></table></div>
+<p>The camera runs at 60 frames per second, with a default delay of 60 ms and a position error of 8 mm. There is no result when the opponent is out of view or behind cover. You have to estimate velocity and spin yourself. The built-in auto-aim uses the same data.</p>
+
+<h2>Command</h2>
+<div class="scroll"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>yaw</code>, <code>pitch</code></td><td>Gimbal angles to turn to. Without them the mouse stays in control</td></tr>
+<tr><td><code>fire</code></td><td>Whether to fire now</td></tr>
+<tr><td><code>mx</code>, <code>my</code></td><td>Movement, -1 to 1, relative to the gimbal: <code>mx</code> forward, <code>my</code> left. Only used in full auto, like the fields below</td></tr>
+<tr><td><code>spin</code>, <code>boost</code></td><td>Spin and supercapacitor boost, true or false</td></tr>
+</tbody></table></div>
+<p>Movement fields you leave out keep following the keyboard, so you can still drive in full auto.</p>
+
+<h2>Opening info</h2>
+<div class="scroll"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>v</code></td><td>API version, currently 1</td></tr>
+<tr><td><code>team</code>, <code>auto</code></td><td>0 Red, 1 Blue; whether full auto is on</td></tr>
+<tr><td><code>muzzle</code></td><td>Set muzzle speed. Each shot varies by about 0.2 m/s</td></tr>
+<tr><td><code>camera</code></td><td><code>rate</code> frame rate, <code>latency</code> delay, <code>noise</code> error, <code>fov</code> horizontal field of view, <code>range</code> maximum distance</td></tr>
+<tr><td><code>rules</code></td><td><code>time hp ammo heatLimit heatPerShot cooling fireRate muzzleLimit minHitSpeed</code>: round time, HP, projectiles, heat limit, heat per shot, cooling per second, maximum fire rate, muzzle speed limit, minimum detected hit speed</td></tr>
+<tr><td><code>robot</code></td><td><code>pivotZ</code> height of the gimbal pivot, <code>muzzle</code> muzzle offset from the pivot [forward, left, up], <code>armorZ armorR</code> height of the plate centers and their distance from the chassis center, <code>armorW armorH</code> plate width and height, <code>armorTilt</code> upward tilt of the plates, <code>pitchMin pitchMax</code> pitch range</td></tr>
+<tr><td><code>physics</code></td><td><code>gravity</code> gravity, <code>drag</code> drag coefficient, <code>spread</code> spread (radians, 1σ). Speed falls with flight distance d as v·e<sup>-drag·d</sup></td></tr>
+<tr><td><code>field</code></td><td><code>half</code> half the arena side, <code>coverHeight</code> cover height, <code>covers</code> cover outlines from above, split into 6 convex polygons, each a list of [x, y]</td></tr>
+</tbody></table></div>
+<h2>When a hit does no damage</h2>
+<p>By the rulebook, a projectile only counts if its <b>speed perpendicular to the plate</b> is above 12 m/s (<code>rules.minHitSpeed</code>) on impact. At the default muzzle speed and 3 m, a horizontal angle beyond about 58° does no damage. The plates tilt up by 15°, so include that in your math.</p>
+<p>When you are too close, the barrel cannot reach the plate even at <code>pitchMin</code>, and projectiles fly over it.</p>
+<p><a href="/">Back to the game</a></p>
+</main></body></html>

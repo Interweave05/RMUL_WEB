@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { WebSocket } from 'ws';
 import { elo, idOf, Ranks, type Rated, type Side } from '../server/ranks.ts';
 import { DEFAULT_LOADOUT } from '../shared/robot.ts';
@@ -21,14 +22,26 @@ test('Elo：同分各 ±20，强者赢弱者只加一点，前 10 局变化更�
   const [a, b] = elo(1400, 1000, 1, 20, 20); assert.ok(a > 0 && a < 2 && Math.abs(a + b) < 1e-9); assert.ok(elo(1400, 1000, 0, 20, 20)[1] > 18);
 });
 test('打满局数才上榜；自己没上榜也能看到分数；自写自瞄有标注', () => {
-  const k = new Ranks(':memory:'); for (let i = 0; i < RANK.need; i++) { assert.equal(k.board(key('a'), T0 + i * 10_000).top.length, 0); const r = good(k.record([side('a', true), side(String(i))], 0, T0 + i * 10_000)); assert.equal(r.n[0], i + 1); assert.ok(r.d[0] > 0 && r.d[1] < 0); }
+  const k = new Ranks(':memory:').of(true); for (let i = 0; i < RANK.need; i++) { assert.equal(k.board(key('a'), T0 + i * 10_000).top.length, 0); const r = good(k.record([side('a', true), side(String(i))], 0, T0 + i * 10_000)); assert.equal(r.n[0], i + 1); assert.ok(r.d[0] > 0 && r.d[1] < 0); }
   const b = k.board(key('a'), T0 + DAY); assert.equal(b.total, 1); assert.deepEqual([b.top[0].name, b.top[0].wins, b.top[0].prog, b.top[0].me, b.top[0].rank], ['选手a', RANK.need, true, true, 1]); assert.equal(b.me!.rank, 1);
   const low = k.board(key('0'), T0 + DAY); assert.equal(low.top[0].me, undefined); assert.deepEqual([low.me!.rank, low.me!.games, low.me!.prog], [0, 1, false]); assert.equal(k.board('', T0 + DAY).me, null); assert.equal(k.board(key('z'), T0 + DAY).me, null);
   assert.ok(!JSON.stringify(b).includes(idOf(key('a'))), '榜单里不能带出编号'); assert.equal(k.board('', T0 + 40 * DAY).total, 0, '太久没打先不显示');
 });
 test('自己打自己、没带身份码不计；和同一个人打多少局都计', () => {
-  const k = new Ranks(':memory:'); assert.ok('why' in k.record([side('a'), side('a')], 0, T0)); assert.ok('why' in k.record([side('a'), { id: '', name: 'x', prog: false }], 0, T0));
+  const k = new Ranks(':memory:').of(true); assert.ok('why' in k.record([side('a'), side('a')], 0, T0)); assert.ok('why' in k.record([side('a'), { id: '', name: 'x', prog: false }], 0, T0));
   for (let i = 0; i < 30; i++) good(k.record(i % 2 ? [side('a'), side('b')] : [side('b'), side('a')], 0, T0 + i)); assert.deepEqual([k.board(key('a'), T0 + 99).me!.games, k.board(key('b'), T0 + 99).me!.wins], [30, 15]);
+});
+test('两个榜分开算；分榜以前的数据留在“使用自瞄”榜；隐藏对两个榜都有效', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rm-ranks-')); dirs.push(dir); const old = new DatabaseSync(join(dir, 'ranks.db'));
+  // 分榜以前的表结构
+  old.exec(`CREATE TABLE players(id TEXT PRIMARY KEY, name TEXT NOT NULL, rating REAL NOT NULL, games INTEGER NOT NULL, wins INTEGER NOT NULL, prog INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL) STRICT; CREATE INDEX by_rating ON players(rating DESC);
+    CREATE TABLE games(at INTEGER NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL, winner INTEGER NOT NULL, da REAL NOT NULL, db REAL NOT NULL) STRICT;`);
+  const put = old.prepare('INSERT INTO players VALUES(?,?,?,?,?,?,?,?)'); put.run(idOf(key('a')), '老玩家', 1234.4, 20, 15, 1, 0, T0); put.run(idOf(key('b')), '被隐藏', 1500, 30, 30, 0, 1, T0); old.close();
+  const k = new Ranks(dir), on = k.of(true), off = k.of(false); assert.deepEqual(on.board(key('a'), T0 + 1).top, [{ rank: 1, name: '老玩家', rating: 1234, games: 20, wins: 15, prog: true, me: true }]); assert.equal(off.board(key('a'), T0 + 1).me, null, '另一个榜从零开始');
+  for (let i = 0; i < RANK.need; i++) good(off.record([side('a'), side('b')], 0, T0 + i)); const b = off.board(key('b'), T0 + 9); assert.deepEqual(b.top.map((q) => q.name), ['选手a'], '在旧榜被隐藏的人，新榜也不显示'); assert.deepEqual([b.me!.rank, b.me!.games], [0, RANK.need]);
+  assert.equal(on.board(key('a'), T0 + 9_000).me!.rating, 1234, '打另一边不影响这边'); assert.equal(on.board(key('a'), T0 + 9_000).me!.games, 20);
+  assert.equal(k.hide(idOf(key('a')), true), 2); for (const l of [on, off]) assert.equal(l.board('', T0 + 20_000).top.length, 0); assert.equal(k.hide(idOf(key('b')), false), 2); assert.equal(on.board('', T0 + 30_000).top[0].name, '被隐藏'); assert.equal(k.hide('nope', true), 0); k.db.close();
+  const again = new Ranks(dir); assert.equal(again.of(false).board(key('a'), T0 + 40_000).me!.games, RANK.need, '重新打开后还在'); again.db.close();
 });
 test('自写程序的标记不影响其他按键位', () => { const u = { seq: 5, mx: 1, my: 0, yaw: 0.5, pitch: 0.1, fire: true, spin: false, boost: true }; assert.equal(decodeInput(encodeInput(u)).prog, false); assert.deepEqual(decodeInput(encodeInput({ ...u, prog: true })), { ...u, prog: true }); });
 
@@ -39,15 +52,15 @@ describe('服务器', { concurrency: true }, () => {
   }
   class Peer {
     ws: WebSocket; code = ''; team = -1; ph = ''; rated: Extract<ServerMsg, { k: 'rated' }> | null = null; private seq = 0;
-    constructor(port: number, ip: string, name: string, k: string) {
-      this.ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { 'x-forwarded-for': ip } }); this.ws.on('open', () => this.send({ k: 'queue', v: PROTOCOL, name, load: DEFAULT_LOADOUT, key: k })); this.ws.on('error', () => {});
+    constructor(port: number, ip: string, name: string, k: string, aim?: boolean) {
+      this.ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { 'x-forwarded-for': ip } }); this.ws.on('open', () => this.send({ k: 'queue', v: PROTOCOL, name, load: DEFAULT_LOADOUT, key: k, aim })); this.ws.on('error', () => {});
       this.ws.on('message', (raw) => { const m = JSON.parse(String(raw)) as ServerMsg; if (m.k === 'joined') { this.code = m.code; this.team = m.team; this.send({ k: 'ready', on: true }); } else if (m.k === 's') this.ph = m.s.ph; else if (m.k === 'rated') this.rated = m; });
     }
     send(m: ClientMsg): void { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
     fire(): void { this.send({ k: 'in', i: [encodeInput({ seq: ++this.seq, mx: 0, my: 0, yaw: 0, pitch: 0, fire: true, spin: false, boost: false })] }); }
     prog(): void { this.send({ k: 'in', i: [encodeInput({ seq: ++this.seq, mx: 0, my: 0, yaw: 0, pitch: 0, fire: false, spin: false, boost: false, prog: true })] }); }
   }
-  const board = async (port: number, k = ''): Promise<Board> => (await (await fetch(`http://127.0.0.1:${port}/leaderboard`, { headers: k ? { 'x-player': k } : {} })).json()) as Board;
+  const board = async (port: number, k = '', aim = true): Promise<Board> => (await (await fetch(`http://127.0.0.1:${port}/leaderboard${aim ? '' : '?aim=0'}`, { headers: k ? { 'x-player': k } : {} })).json()) as Board;
   test('中途退出算输，重启后还在；管理工具能隐藏', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'rm-ranks-')); dirs.push(dir); const s = await boot(dir), a = new Peer(s.port, '1.1.1.1', '甲', key('a')), b = new Peer(s.port, '2.2.2.2', '乙', key('b'));
     await until('开赛', () => a.ph === 'fight' && b.ph === 'fight', 14_000); a.prog(); await wait(200); b.ws.close(); await until('计分', () => a.rated, 40_000); const r = a.rated as { d: [number, number]; r: [number, number]; n: [number, number] }; assert.equal(r.d[a.team], 20); assert.equal(r.r[1 - a.team], 980); assert.equal(r.n[a.team], 1);
@@ -59,6 +72,10 @@ describe('服务器', { concurrency: true }, () => {
     const s = await boot(':memory:'), pairs: { L: Peer[] }[] = []; for (const [x, y, ip] of [['c', 'd', '3.3.3.3'], ['e', 'f', '4.4.4.4']]) { const L = [x, y].map((k) => new Peer(s.port, ip, `选手${k}`, key(k))); await until('配对', () => L[0].code && L[0].code === L[1].code); pairs.push({ L }); }
     await until('四个人都开赛', () => pairs.every((p) => p.L.every((q) => q.ph === 'fight')), 16_000); for (const p of [...pairs[0].L, pairs[1].L[0]]) p.fire(); await wait(400); for (const p of pairs) p.L[1].ws.close(); await until('结果', () => pairs.every((p) => p.L[0].rated), 40_000);
     const [real, idle] = pairs.map((p) => p.L[0]), r = real.rated as { d: [number, number] }; assert.equal(r.d[real.team], 20, JSON.stringify(r)); assert.equal((await board(s.port, key('d'))).me!.rating, 980); assert.match((idle.rated as { why: string }).why, /一枪没开/); assert.equal((await board(s.port, key('e'))).me, null); real.ws.close(); idle.ws.close();
+  });
+  test('选了不用自瞄的对局记到另一个榜', async () => {
+    const s = await boot(':memory:'), a = new Peer(s.port, '5.5.5.5', '甲', key('g'), false), b = new Peer(s.port, '6.6.6.6', '乙', key('h'), false); await until('开赛', () => a.ph === 'fight' && b.ph === 'fight', 16_000); b.ws.close(); await until('计分', () => a.rated, 40_000);
+    assert.equal((await board(s.port, key('g'), false)).me!.rating, 1020); assert.equal((await board(s.port, key('h'), false)).me!.rating, 980); assert.equal((await board(s.port, key('g'))).me, null, '不进使用自瞄的榜'); a.ws.close();
   });
   test('数据目录写不了时照常能玩，排行榜返回 503', async () => { const s = await boot('/dev/null/x'); assert.equal((await fetch(`http://127.0.0.1:${s.port}/leaderboard`)).status, 503); assert.equal((await fetch(`http://127.0.0.1:${s.port}/healthz`)).status, 200); assert.ok(!existsSync('/dev/null/x')); });
 });

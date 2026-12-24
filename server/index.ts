@@ -8,11 +8,11 @@ import { createGzip } from 'node:zlib';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { Match, DEFAULT_CONFIG, type MatchConfig } from '../shared/match.ts';
 import { RULESETS, SERIES_ROUNDS } from '../shared/rules.ts';
-import { decodeInput, PROTOCOL, type ClientMsg, type ServerMsg, type Stats } from '../shared/protocol.ts';
+import { decodeInput, PROTOCOL, SAY_MAX, sayable, type ClientMsg, type ServerMsg, type Stats } from '../shared/protocol.ts';
 import { TICK } from '../shared/spec.ts';
 import type { Loadout } from '../shared/robot.ts';
 import { cleanVision } from '../shared/vision.ts';
-import { cleanKey, idOf, openRanks, type Rated } from './ranks.ts';
+import { cleanKey, idOf, openRanks, type Rated, type Side } from './ranks.ts';
 import { clientIp, CONFIG, ipKey, isLocal, Limiter, originOk, viaProxy } from './guard.ts';
 
 const argPort = process.argv.indexOf('--port');
@@ -29,7 +29,7 @@ const server = http.createServer((req, res) => {
   if (path === '/healthz') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ok: true, rooms: rooms.size, draining })); return; }
   if (path === '/stats') { seen(new URL(req.url ?? '/', 'http://x').searchParams.get('id') ?? '', ipKey(clientIp(req))); res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(stats())); return; }
   if (path === '/leaderboard') {
-    const key = cleanKey(req.headers['x-player']); let b: string; try { if (!ranks) throw new Error('off'); b = JSON.stringify(ranks.board(key)); } catch (e) { if (ranks) console.error('排行榜读取失败', e); res.writeHead(503, { 'cache-control': 'no-store' }).end(); return; }
+    const key = cleanKey(req.headers['x-player']); let b: string; try { if (!ranks) throw new Error('off'); b = JSON.stringify(ranks.of(new URL(req.url ?? '/', 'http://x').searchParams.get('aim') !== '0').board(key)); } catch (e) { if (ranks) console.error('排行榜读取失败', e); res.writeHead(503, { 'cache-control': 'no-store' }).end(); return; }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'x-player' }).end(b); return;
   }
   let file = normalize(join(DIST, path));
@@ -49,7 +49,7 @@ const server = http.createServer((req, res) => {
 
 /** 仅对本机打开的页面返回局域网地址，方便复制邀请链接 */
 const lanUrls = () => Object.values(networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => `http://${i!.address}:${PORT}`);
-interface Client { name: string; local: boolean; ip: string; since: number; ws: WebSocket; room: Room | null; team: 0 | 1 | -1; alive: boolean; budget: number; /** 排行榜编号，没带身份码时为空 */ id: string }
+interface Client { name: string; local: boolean; ip: string; since: number; ws: WebSocket; room: Room | null; team: 0 | 1 | -1; alive: boolean; budget: number; /** 排行榜编号，没带身份码时为空 */ id: string; /** 最近几条快捷短语的时间 */ said: number[] }
 interface Room { code: string; match: Match; players: [Client | null, Client | null]; tokens: [string, string]; spectators: Set<Client>; last: number; acc: number; emptySince: number; again: [boolean, boolean]; ip: string; idleSince: number; quick: number; /** 匹配房间计分用：开打时两边是谁、有没有用自写程序、这局记过没有。中途断线也按这里记 */ rank: { id: [string, string]; ip: [string, string]; prog: [boolean, boolean]; done: boolean } }
 const rooms = new Map<string, Room>();
 /** 每个来源：建房 10 次后每 6 秒恢复一次；猜错房间码同样限速 */
@@ -58,8 +58,8 @@ const creates = new Limiter(10, 1 / 6), misses = new Limiter(10, 1 / 6);
 const presence = new Map<string, { t: number; ip: string }>();
 function seen(id: string, ip: string): void { if (!/^[a-z0-9]{12}$/.test(id)) return; if (!presence.has(id)) { let n = 0; for (const p of presence.values()) if (p.ip === ip) n++; if (n >= CONFIG.connPerIp || presence.size >= 5000) return; } presence.set(id, { t: Date.now(), ip }); }
 function stats(): Stats { let playing = 0; for (const r of rooms.values()) if (r.match.phase !== 'prep' && r.match.phase !== 'over') for (const p of r.players) if (p) playing++; return { online: Math.max(presence.size, clients.size), playing, waiting: queue.length }; }
-/** 在线匹配队列，先到先配 */
-interface Waiting { c: Client; load: Loadout }
+/** 在线匹配队列，先到先配。用自瞄和不用自瞄的分开配 */
+interface Waiting { c: Client; load: Loadout; aim: boolean }
 const queue: Waiting[] = [];
 const send = (c: Client | null, m: ServerMsg) => { if (c && c.ws.readyState === 1) c.ws.send(JSON.stringify(m)); };
 const all = (r: Room, m: ServerMsg) => { const s = JSON.stringify(m); for (const c of [...r.players, ...r.spectators]) if (c && c.ws.readyState === 1 && c.ws.bufferedAmount < 1 << 20) c.ws.send(s); };
@@ -89,11 +89,14 @@ function drop(c: Client): void {
 /** 解散房间并告诉里面的人原因 */
 function dissolve(r: Room, why: string): void { rooms.delete(r.code); for (const c of [...r.players, ...r.spectators]) if (c) { c.room = null; c.since = Date.now(); send(c, { k: 'err', m: why }); } }
 
-const tellQueue = (): void => { const full = rooms.size >= CONFIG.maxRooms; for (const w of queue) send(w.c, { k: 'queued', n: queue.length, full }); };
-/** 两两配对。规则固定用默认配置，红蓝随机 */
+const tell = (w: Waiting, full: boolean, again?: string): void => { const n = queue.filter((x) => x.aim === w.aim).length; send(w.c, { k: 'queued', n, other: queue.length - n, full, again }); };
+const tellQueue = (): void => { const full = rooms.size >= CONFIG.maxRooms; for (const w of queue) tell(w, full); };
+/** 等得最久、又有同类对手的那一对 */
+function nextPair(): [Waiting, Waiting] | null { for (let i = 0; i < queue.length; i++) { const m = queue.find((x, j) => j > i && x.aim === queue[i].aim); if (m) return [queue[i], m]; } return null; }
+/** 两两配对。除了能不能用自瞄，规则都是默认配置，红蓝随机 */
 function pair(): void {
   let made = false;
-  while (queue.length >= 2 && rooms.size < CONFIG.maxRooms) { const two = queue.splice(0, 2); if (randomInt(2)) two.reverse(); const r = openRoom({ ...DEFAULT_CONFIG }, '', Date.now()); two.forEach((w, i) => seat(w.c, r, i as 0 | 1, w.c.name, w.load)); made = true; }
+  for (let two; rooms.size < CONFIG.maxRooms && (two = nextPair()); ) { for (const w of two) queue.splice(queue.indexOf(w), 1); if (randomInt(2)) two.reverse(); const r = openRoom({ ...DEFAULT_CONFIG, aimAssist: two[0].aim }, '', Date.now()); two.forEach((w, i) => seat(w.c, r, i as 0 | 1, w.c.name, w.load)); made = true; }
   if (made) tellQueue();
 }
 /** 匹配到的房间散了：留下的人回到队首继续找。超时没准备的（多半没在看页面）请出队列，免得一直耽误别人 */
@@ -104,7 +107,7 @@ function requeue(r: Room, why: string, timeout = false): void {
   for (const i of [0, 1] as const) {
     const c = r.players[i]; if (!c) continue; c.room = null; c.team = -1; c.since = Date.now();
     if (timeout && !r.match.meta.players[i].ready) { send(c, { k: 'err', m: '没有及时准备，已退出匹配' }); continue; }
-    queue.unshift({ c, load: r.match.slots[i].load }); send(c, { k: 'queued', n: queue.length, full: false, again: why });
+    const w = { c, load: r.match.slots[i].load, aim: r.match.cfg.aimAssist }; queue.unshift(w); tell(w, false, why);
   }
   pair();
 }
@@ -115,7 +118,7 @@ function handle(c: Client, m: ClientMsg): void {
   switch (m.k) {
     case 'queue': {
       if (draining) return send(c, { k: 'err', m: '服务器正在更新，过几分钟再来匹配' }); let n = 0; for (const x of clients) if (x.ip === c.ip && x !== c && (x.room?.quick || queue.some((w) => w.c === x))) n++;
-      if (n >= CONFIG.roomsPerIp * 2) return send(c, { k: 'err', m: '你的网络里匹配的人太多了，过一会儿再试' }); c.name = String(m.name ?? '').slice(0, 40); queue.push({ c, load: m.load }); pair(); tellQueue(); return;
+      if (n >= CONFIG.roomsPerIp * 2) return send(c, { k: 'err', m: '你的网络里匹配的人太多了，过一会儿再试' }); c.name = String(m.name ?? '').slice(0, 40); queue.push({ c, load: m.load, aim: m.aim !== false }); pair(); tellQueue(); return;
     }
     case 'create': {
       if (draining) return send(c, { k: 'err', m: '服务器正在更新，过几分钟再开房间' });
@@ -140,6 +143,10 @@ function handle(c: Client, m: ClientMsg): void {
       if (!r.players[other]) { r.again = [false, false]; r.tokens[other] = randomBytes(9).toString('base64url'); r.match.rematch(); r.match.vacate(other); return; } // 对方走了：房间回到等人状态，原来的座位作废
       r.again[me] = true; all(r, { k: 'rematch', by: me }); if (r.again[other]) { r.again = [false, false]; r.rank.prog = [false, false]; r.rank.done = false; r.match.rematch(); r.match.ready(0); r.match.ready(1); } return; // 双方同意就直接开打
     }
+    case 'say': {
+      if (!r || c.team < 0 || !sayable(r.match.phase).includes(m.i)) return; const now = Date.now(); c.said = c.said.filter((x) => now - x < 5000); if (c.said.length >= SAY_MAX) return;
+      c.said.push(now); all(r, { k: 'say', by: c.team as 0 | 1, i: m.i }); return;
+    }
     case 'ping': send(c, { k: 'pong', c: m.c }); return;
   }
 }
@@ -156,7 +163,7 @@ server.on('upgrade', (req, socket, head) => {
 function accept(ws: WebSocket, req: IncomingMessage, ip: string): void {
   ws.on('error', () => ws.terminate());
   (ws as unknown as { _socket?: { setNoDelay(b: boolean): void } })._socket?.setNoDelay(true);
-  const c: Client = { name: '', local: isLocal(req), ip, since: Date.now(), ws, room: null, team: -1, alive: true, budget: 600, id: '' }; clients.add(c);
+  const c: Client = { name: '', local: isLocal(req), ip, since: Date.now(), ws, room: null, team: -1, alive: true, budget: 600, id: '', said: [] }; clients.add(c);
   ws.on('pong', () => { c.alive = true; });
   ws.on('message', (raw) => { if (--c.budget < 0) return ws.close(4002, 'rate'); let m: unknown; try { m = JSON.parse(String(raw)); } catch { return; } if (m && typeof m === 'object' && 'k' in m) { try { handle(c, m as ClientMsg); } catch (e) { console.error('消息处理失败', e); } } });
   ws.on('close', () => { clients.delete(c); drop(c); });
@@ -181,7 +188,7 @@ function score(r: Room): void {
   const k = r.rank, f = r.match.meta.final; if (!r.quick || !f || k.done || !ranks) return; k.done = true; if (!r.players[0] && !r.players[1]) return; let res: Rated;
   const idle = [0, 1].some((i) => r.match.meta.results.every((q) => q.shots[i] === 0));
   if (idle && k.ip[0] === k.ip[1]) res = { why: '两边在同一个网络，而且有一方一枪没开，这局不计分' };
-  else try { res = ranks.record([0, 1].map((i) => ({ id: k.id[i], name: r.match.meta.players[i].name, prog: k.prog[i] })) as Parameters<typeof ranks.record>[0], f.winner); } catch (e) { console.error('计分失败', e); res = { why: '服务器记录出错，这局没有计分' }; }
+  else try { res = ranks.of(r.match.cfg.aimAssist).record([0, 1].map((i) => ({ id: k.id[i], name: r.match.meta.players[i].name, prog: k.prog[i] })) as [Side, Side], f.winner); } catch (e) { console.error('计分失败', e); res = { why: '服务器记录出错，这局没有计分' }; }
   for (const c of r.players) send(c, { k: 'rated', ...res });
 }
 /** 60Hz 主循环，每次补足 120Hz 物理步，随后广播快照 */

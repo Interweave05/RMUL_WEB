@@ -52,7 +52,7 @@ const base = {
   bulletDamage: 20, // 表 3-7 / 3-8
   ramDamage: 2, // 同上
   armorInterval: 0.05, // 3.3.1.1
-  minHitSpeed: 12, // 表 3-6 / 3-7
+  minHitSpeed: 12, // 表 3-7，以弹丸对受攻击面的速度法向分量为准（29 页）
   offlineDrain: 0.05,
   selfCheckTime: 15, // 6.4 / 5.4
   countdownTime: 5, // 6.5 / 5.5
