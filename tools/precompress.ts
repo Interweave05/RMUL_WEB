@@ -4,7 +4,7 @@ import { extname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, constants as Z, gzip } from 'node:zlib';
 
-const EXT = new Set(['.html', '.js', '.css', '.glb', '.hdr', '.svg', '.json']), br = promisify(brotliCompress), gz = promisify(gzip);
+const EXT = new Set(['.html', '.js', '.css', '.glb', '.hdr', '.svg', '.json', '.txt']), br = promisify(brotliCompress), gz = promisify(gzip);
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : [p]; });
 const list = files(resolve(import.meta.dirname, '../dist')).filter((f) => EXT.has(extname(f)) && statSync(f).size > 1024); let raw = 0, out = 0;
 // 逐个压缩，省内存；第 9 档比最高档只大一成多，但快十几倍，小服务器也能构建

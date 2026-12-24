@@ -8,7 +8,7 @@ import { saveSettings, SENS_MAX, SENS_MIN, turnCm, type Settings } from './setti
 import { aimPanel, describeVision } from './aimpanel.ts';
 
 export interface MenuHooks { startBot(): void; startTrain(): void; trainChanged(): void; queue(): void; rawInput(): boolean; create(): void; join(code: string): void; apply(): void; leaveRoom(): void; ready(on: boolean): void; loadChanged(): void }
-type Tab = 'bot' | 'net' | 'train' | 'load' | 'set';
+type Tab = 'bot' | 'net' | 'train' | 'load' | 'set' | 'thanks';
 /** 带说明的单选列表：难度和靶车动作共用 */
 function choices<T extends string>(label: string, all: Record<T, { name: string; desc: string }>, value: T, on: (v: T) => void): HTMLElement {
   const list = el('div', 'levels'); list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', label);
@@ -23,13 +23,13 @@ export class Menu {
   root = el('section', 'menu'); private body = el('div', 'panel'); private tabs = el('nav', 'tabs'); private s: Settings; private h: MenuHooks; private tab: Tab = 'bot'; private error = el('p', 'error'); private online = el('p', 'online'); private timer: HTMLElement | null = null; private why = ''; room: RemoteSession | null = null; private mine = false;
   constructor(s: Settings, h: MenuHooks) {
     this.s = s; this.h = h; this.error.setAttribute('role', 'alert');
-    this.root.append(el('header', '', el('h1', '', '步兵对抗赛'), el('p', 'sub', '5 × 5 米场地，两分钟，200 血量。打空对方血条，或在哨响时剩得更多。'), this.online), this.tabs, this.body, this.error); this.show('bot');
+    this.root.append(el('header', '', el('h1', '', '步兵对抗赛'), el('p', 'sub', '5 × 5 米场地，两分钟，200 血量。打空对方血条，或在哨响时剩得更多。'), this.online), this.tabs, this.body, this.error, button('致谢', 'link thanks', () => this.show('thanks'))); this.show('bot');
   }
   private save(): void { saveSettings(this.s); this.h.apply(); }
   show(tab: Tab): void {
     this.tab = tab; this.timer = null; this.error.textContent = ''; this.tabs.replaceChildren(); const T: [Tab, string][] = [['bot', '人机'], ['net', '联机'], ['train', '训练'], ['load', '整备'], ['set', '设置']];
     for (const [t, l] of T) { const b = button(l, '', () => this.show(t)); b.setAttribute('aria-current', String(t === tab)); this.tabs.append(b); }
-    this.body.replaceChildren(...(tab === 'bot' ? this.bot() : tab === 'net' ? this.net() : tab === 'train' ? this.train() : tab === 'load' ? this.loadout() : this.settings()));
+    this.body.replaceChildren(...(tab === 'bot' ? this.bot() : tab === 'net' ? this.net() : tab === 'train' ? this.train() : tab === 'load' ? this.loadout() : tab === 'set' ? this.settings() : this.thanks()));
   }
   fail(m: string): void { this.error.textContent = m; }
   setRoom(r: RemoteSession | null, why = ''): void { this.room = r; this.why = why; this.mine = false; this.show('net'); }
@@ -94,6 +94,18 @@ export class Menu {
   sensRows(): HTMLElement[] {
     const s = this.s, n = el('p', 'note'); const upd = () => { n.textContent = `和 CS2 用同一套算法，直接填你在 CS2 里的数值。800 DPI 时转一圈要移动 ${turnCm(s.csSens).toFixed(1)} 厘米。${this.h.rawInput() ? '' : '这个浏览器不提供原始鼠标输入，手感会带上系统的鼠标加速。'}`; }; upd();
     return [fineSlider('灵敏度', 0.1, 8, 0.01, s.csSens, [SENS_MIN, SENS_MAX], (v) => { s.csSens = v; this.save(); upd(); }), n];
+  }
+  /** 机器人模型是 BSD 许可证，分发时要带上版权声明和许可证全文 */
+  private thanks(): HTMLElement[] {
+    const link = (t: string, href: string) => { const a = el('a', '', t); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }, item = (t: string, ...p: (Node | string)[]) => el('div', 'credit', el('b', '', t), el('p', '', ...p));
+    return [
+      item('机器人模型', '外形来自广东工业大学 DynamicX 战队的开源项目 ', link('rm_description', 'https://github.com/rm-controls/rm_description'), '，作者 Qiayuan Liao，BSD 3-Clause 许可证。装甲板、枪管、灯条和全部材质是本游戏另做的。'),
+      item('画面', link('three.js', 'https://github.com/mrdoob/three.js'), '、', link('postprocessing', 'https://github.com/pmndrs/postprocessing'), '、', link('n8ao', 'https://github.com/N8python/n8ao')),
+      item('字体', '站酷庆科黄油体、League Gothic、Barlow Semi Condensed'),
+      item('规则', '数值来自 RoboMaster 高校联盟赛比赛规则手册。'),
+      el('p', 'note', '这是玩家自制的非官方游戏，和大疆、RoboMaster 组委会无关。以上作者和团队没有参与本游戏，也没有为它背书。'),
+      link('查看许可证全文', '/licenses.txt'),
+    ];
   }
   settings(): HTMLElement[] {
     const s = this.s; return [seg('画质', [['low', '低'], ['medium', '中'], ['high', '高'], ['ultra', '极致']], s.quality, (v) => { s.quality = v; this.save(); }), toggle('动态分辨率', '掉帧时自动降低渲染分辨率', s.dynamic, (v) => { s.dynamic = v; this.save(); }), slider('视野', 50, 85, 1, s.fov, (v) => `${v}°`, (v) => { s.fov = v; this.save(); }), ...this.sensRows(), slider('音量', 0, 1, 0.05, s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; this.save(); }), toggle('完整自检', '按真实流程自检 15 秒，关掉只要 5 秒', s.cfg.realPace, (v) => { s.cfg = { ...s.cfg, realPace: v }; this.save(); }), toggle('裁判语音', '', s.voice, (v) => { s.voice = v; this.save(); }), toggle('图传画面效果', '镜头畸变、噪点和受击干扰', s.link, (v) => { s.link = v; this.save(); })];

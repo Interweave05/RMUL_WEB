@@ -14,7 +14,8 @@
     "build:public": "vite build --logLevel warn && node tools/precompress.ts",
     "start": "vite build --logLevel warn && node server/index.ts",
     "test": "node --test --test-concurrency=4 tests/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "licenses": "node tools/licenses.ts"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^5.3.1",

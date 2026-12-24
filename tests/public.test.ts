@@ -77,5 +77,6 @@ describe('公网', { concurrency: true }, () => {
     assert.equal((await get('/wp-login.php')).s, 404); assert.equal((await get('/', { method: 'POST' })).s, 405); assert.equal((await get('/?room=ABCD')).s, 200); assert.equal((await get('/..%2f..%2fpackage.json')).s, 403); const hd = await get('/', { method: 'HEAD' }); assert.equal(hd.s, 200); assert.equal(hd.b.length, 0);
     const raw = readFileSync('dist/assets/robot_lo.glb'); if (existsSync('dist/assets/robot_lo.glb.br')) { const q = await get('/assets/robot_lo.glb', { headers: { 'accept-encoding': 'gzip, br' } }); assert.equal(q.h['content-encoding'], 'br'); assert.ok(brotliDecompressSync(q.b).equals(raw)); assert.equal((await get('/assets/robot_lo.glb', { headers: { 'accept-encoding': 'br', 'if-none-match': q.h.etag! } })).s, 304); }
     assert.ok((await get('/assets/robot_lo.glb')).b.equals(raw), '不支持压缩的客户端拿到原文件');
+    const lic = await get('/licenses.txt'); assert.equal(lic.h['content-type'], 'text/plain; charset=utf-8', '许可证要能直接在浏览器里看，不是下载'); assert.ok(lic.b.toString().includes('Copyright (c) 2021, Qiayuan Liao'));
   });
 });

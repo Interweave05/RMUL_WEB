@@ -9,6 +9,8 @@
 | ws | WebSocket 服务 | MIT |
 | ZCOOL QingKe HuangYou、League Gothic、Barlow Semi Condensed（经 Fontsource） | 界面和大屏字体 | SIL OFL 1.1 |
 
+网页菜单的“致谢”里列出了来源，许可证全文随网页分发，地址是 `/licenses.txt`，由 `npm run licenses` 从各依赖的原文生成。
+
 赛场模型、贴图、灯光烘焙和全部音效由本项目的脚本生成。
 
 规则数值来自《RoboMaster 机甲大师高校联盟赛比赛规则手册》。本项目与大疆创新、RoboMaster 组委会无关，仓库里不含手册原文、插图或标志。

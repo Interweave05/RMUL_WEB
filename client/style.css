@@ -43,3 +43,4 @@ button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;bo
 .train dl{display:grid;grid-template-columns:auto 1fr;gap:1px 12px;margin:8px 0;padding:7px 0;border:solid var(--line);border-width:2px 0}.train dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.train p{margin:0;font-size:13px;display:flex;justify-content:space-between}
 .hud.training .top{width:min(560px,50vw)}.seek.beside{right:252px}.sheet .levels{grid-template-columns:repeat(3,1fr)}.sheet .levels button{grid-template-columns:1fr;text-align:center}.sheet .levels span{display:none}
 .tunes{justify-self:start;align-self:flex-start;padding:2px 0}
+.thanks{margin-top:auto;padding:14px 0 0;align-self:flex-start;font-size:14px;flex:none}.credit b{font:400 20px/1.3 var(--disp)}.credit p{margin:2px 0 0;color:var(--mute);text-wrap:pretty}.panel a{color:var(--tape);text-underline-offset:3px}.panel a:hover{color:var(--paper)}
